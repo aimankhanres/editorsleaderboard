@@ -46,7 +46,8 @@ export function scopeLeaderboard(p: LeaderboardPayload, a: Access): LeaderboardP
     teams = teams.map(t => ({ ...t, editors: t.editors.map(e => (e.key === me ? e : anonEditor(e, `Editor ${e.rank}`))) }));
     editors = editors.map(e => (e.key === me ? e : anonEditor(e, `Editor ${e.rank}`)));
   }
-  const visible = round2(editors.reduce((s, e) => s + e.spend, 0));
+  // What they can see: their teams' spend (a person's work on other teams doesn't count), or their own row
+  const visible = round2(a.scope === 'own' ? editors.reduce((s, e) => s + e.spend, 0) : teams.reduce((s, t) => s + t.spend, 0));
   const totals = has(a, 'company_totals') && a.scope === 'all';
   return {
     ...p, teams, editors,
