@@ -141,7 +141,7 @@ function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: Stra
               <span className="sd-chip"><small>ClickUp / original brief</small><b>{money(s.clickupSpend)}</b></span>
               <span className="sd-chip win"><small>Winning briefs</small><b>🏆 {s.winners.length}</b></span>
               <span className="sd-chip super"><small>Super winners</small><b>🔥 {s.superWinners}</b></span>
-              <a className="sd-csv" href={csvHref} onClick={e => e.stopPropagation()}>
+              <a className="sd-csv dl" href={csvHref} onClick={e => e.stopPropagation()}>
                 <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 All {s.ads} ads (CSV)</a>
             </div>

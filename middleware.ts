@@ -1,22 +1,30 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import NextAuth from 'next-auth';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+import { authConfig, authEnabled } from './auth.config';
 
 /**
- * Optional shared-password gate (HTTP Basic auth, any username). Off unless APP_PASSWORD is set.
- * Replace with Google sign-in (e.g. Auth.js restricted to the company domain) if that's the decision.
- * /api/sync, /api/tasks-sync and /api/clickup-webhook have their own secrets and are not gated here.
+ * Every page and API route needs a signed-in, invited person once Google sign-in is configured (auth.config.ts).
+ * Left open: the sign-in page, Auth.js itself, and the routes the GitHub sync workflow calls with CRON_SECRET (they
+ * check that secret themselves). What each person may see is enforced per route by lib/guard.ts.
  */
-export function middleware(req: NextRequest) {
-  const password = process.env.APP_PASSWORD;
-  if (!password) return NextResponse.next();
-  const header = req.headers.get('authorization') ?? '';
-  if (header.startsWith('Basic ')) {
-    const decoded = atob(header.slice(6));
-    if (decoded.slice(decoded.indexOf(':') + 1) === password) return NextResponse.next();
-  }
-  return new NextResponse('Authentication required', {
-    status: 401,
-    headers: { 'WWW-Authenticate': 'Basic realm="Editor Leaderboard"' },
-  });
+const { auth } = NextAuth(authConfig);
+
+const OPEN = [/^\/signin/, /^\/api\/auth\//, /^\/api\/sync/, /^\/api\/tasks-sync/, /^\/api\/clickup-webhook/, /^\/api\/frame\/status/, /^\/api\/frame\/sync/];
+
+const signedIn = auth(req => {
+  const { pathname, search } = req.nextUrl;
+  if (OPEN.some(r => r.test(pathname))) return NextResponse.next();
+  if (req.auth?.user?.email) return NextResponse.next();
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const url = new URL('/signin', req.nextUrl.origin);
+  if (pathname !== '/') url.searchParams.set('next', pathname + search);
+  return NextResponse.redirect(url);
+});
+
+// With sign-in not configured, don't even ask Auth.js (it would complain about the missing secret on every request)
+export default function middleware(req: NextRequest, ev: NextFetchEvent) {
+  if (!authEnabled()) return NextResponse.next();
+  return (signedIn as unknown as (r: NextRequest, e: NextFetchEvent) => ReturnType<typeof NextResponse.next>)(req, ev);
 }
 
-export const config = { matcher: ['/((?!api/sync|api/tasks-sync|api/clickup-webhook|api/frame/status|api/frame/sync|_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon).*)'] };

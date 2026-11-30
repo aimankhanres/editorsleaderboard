@@ -1,4 +1,7 @@
 import { NextResponse } from 'next/server';
+import { requireScreen } from '@/lib/guard';
+import { has } from '@/lib/access';
+import { ownsStrategistRow, scopeStrategists } from '@/lib/scope';
 import { cfg } from '@/lib/config';
 import { isDate, isMonth, monthOf, todayIn } from '@/lib/dates';
 import { buildStrategists } from '@/lib/strategists';
@@ -9,6 +12,8 @@ export const fetchCache = 'force-no-store';
 export const revalidate = 0;
 
 export async function GET(req: Request) {
+  const g = await requireScreen('strategists');
+  if (g.res) return g.res;
   const sp = new URL(req.url).searchParams;
   const param = sp.get('month');
   const month = isMonth(param) ? param : monthOf(todayIn(cfg.timezone));
@@ -25,6 +30,8 @@ export async function GET(req: Request) {
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   try {
     const adsFor = sp.get('ads');
+    if (adsFor && (!has(g.access, 'downloads') || (g.access.scope !== 'all' && !ownsStrategistRow(adsFor, g.access.strategistKey))))
+      return NextResponse.json({ error: "You don't have access to this download" }, { status: 403 });
     const data = await buildStrategists(range ? monthOf(range.to) : month, view, range, { agency: sp.get('agency') === '1' ? true : sp.get('agency') === '0' ? false : undefined, adsFor: adsFor ?? undefined });
     if (adsFor) {
       // CSV of every ad credited to one strategist row, for cross-checking against Triple Whale
@@ -37,7 +44,7 @@ export async function GET(req: Request) {
       return new Response(lines.map(l => l.map(esc).join(',')).join('\n'), { headers: {
         'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}_ads_${period}.csv"`, 'Cache-Control': 'no-store' } });
     }
-    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(scopeStrategists(data, g.access), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     console.error('strategists failed', e);
     return NextResponse.json({ error: e instanceof Error ? e.message : 'failed' }, { status: 500 });

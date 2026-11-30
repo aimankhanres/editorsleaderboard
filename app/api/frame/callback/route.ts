@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/guard';
 import { cookies } from 'next/headers';
 import { connected, exchangeCode } from '@/lib/frame';
 
@@ -6,6 +7,8 @@ export const dynamic = 'force-dynamic';
 
 /** Adobe redirects here after sign-in: swap the code for tokens (kept server-side only). */
 export async function GET(req: Request) {
+  const g = await requireAdmin();
+  if (g.res) return g.res;
   const url = new URL(req.url);
   const state = url.searchParams.get('state');
   const code = url.searchParams.get('code');

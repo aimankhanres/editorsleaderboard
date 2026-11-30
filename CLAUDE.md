@@ -105,6 +105,19 @@ Details:
   totals there use `scopeSpend['all-x'|'internal-x']` (spend that only landed on Resizing left out).
 - Strategists: expanded row lists the top 20 ads; `/api/strategists?...&ads=<row key>` downloads all of them as CSV.
 
+## Sign-in and access (Dec 2026)
+
+- Auth.js v5 with Google (`auth.config.ts`, `auth.ts`, `middleware.ts`). ON only when `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
+  and `AUTH_SECRET` are set in Vercel; without them everything stays open (so a deploy can't lock people out).
+- Invite only: people are rows in `app_users` (`lib/users-store.ts`); `ADMIN_EMAILS` (comma-separated, Vercel only, never
+  in the repo) are always admins. Anyone else must be invited on `/users` (Users and access) first.
+- `lib/access.ts`: roles (admin, manager, team_lead, strategist, editor) give default screens, components
+  (needs_review, downloads, others_names, company_totals) and a data scope (all / team / own); per-person `overrides`.
+- Enforced server-side in every API route (`lib/guard.ts requireScreen/requireAdmin`) and data is cut down in
+  `lib/scope.ts` before it's sent (a strategist with scope `own` only receives their own row, incl. joint pod rows).
+  Cron routes (/api/sync, /api/tasks-sync, /api/frame/sync|status, /api/clickup-webhook) stay open in middleware and
+  check CRON_SECRET themselves.
+
 ## Custom date ranges
 
 - `/api/leaderboard?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive) sums spend over exactly those days
@@ -187,8 +200,7 @@ Triple Whale (verified against the live API, Nov 2026):
 - ClickHouse SELECT aliases must not reuse column names (they shadow columns in WHERE).
 - Nov 1-16 2026: $11.94M Meta spend, ~25% on OO- briefs; the rest mostly AOG-/CIN-.
 
-Still open:
-- Access control decision (shared password is in; Google sign-in not built).
+Access control: Google sign-in, invite only (see "Sign-in and access" below). The old APP_PASSWORD gate is gone.
 
 ## Conventions
 

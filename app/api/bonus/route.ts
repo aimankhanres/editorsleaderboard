@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireScreen } from '@/lib/guard';
 import { cfg } from '@/lib/config';
 import { buildBonus } from '@/lib/bonus';
 import { buildLeaderboard } from '@/lib/leaderboard';
@@ -9,6 +10,8 @@ export const revalidate = 0;
 
 /** GET /api/bonus?month=YYYY-MM : every person's scorecard for that month (percentages of base pay only) */
 export async function GET(req: Request) {
+  const g = await requireScreen('bonus');
+  if (g.res) return g.res;
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   try {
     const bonus = await buildBonus(new URL(req.url).searchParams.get('month'));

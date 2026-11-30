@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireScreen } from '@/lib/guard';
 import { cfg } from '@/lib/config';
 import { safeEqual } from '@/lib/auth';
 import { DEFAULT_RULES, validRules } from '@/lib/kpi';
@@ -13,6 +14,8 @@ const passwordOk = (given: unknown) => {
 };
 
 export async function GET() {
+  const g = await requireScreen('settings');
+  if (g.res) return g.res;
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   const { saved, history } = await loadSaved();
   return NextResponse.json({
@@ -23,6 +26,8 @@ export async function GET() {
 
 /** PUT { rules, password? } saves the KPI rules (the previous version is kept in the history) */
 export async function PUT(req: Request) {
+  const g = await requireScreen('settings');
+  if (g.res) return g.res;
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   const body = await req.json().catch(() => null) as { rules?: unknown; password?: unknown } | null;
   if (!passwordOk(body?.password)) return NextResponse.json({ error: 'Wrong settings password' }, { status: 403 });

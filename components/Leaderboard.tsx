@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CountUp from './CountUp';
+import { useCan } from './AccessContext';
 import type { EditorRow, LeaderboardPayload, ReviewItem, ReviewKind, TeamBoard } from '@/lib/types';
 import type { MissingReason, MissingTask } from '@/lib/missing';
 import { ago, initials, money } from '@/lib/format';
@@ -115,7 +116,8 @@ export default function Leaderboard() {
   const teams = useMemo(() => (data?.teams ?? []).filter(t => !HIDDEN_GROUPS.includes(t.group ?? '')), [data]);
   const isScope = (v: string | null): v is Scope => v === 'all' || v === 'internal' || v === 'agency';
   const isGroup = (v: string | null) => !!v && v.startsWith('g:') && teams.some(t => `g:${t.group}` === v);
-  const current: View = view && (view === 'review' || isScope(view) || isGroup(view) || teams.some(t => t.id === view)) ? view : 'all';
+  const canReview = useCan('needs_review');
+  const current: View = view && ((view === 'review' && canReview) || isScope(view) || isGroup(view) || teams.some(t => t.id === view)) ? view : 'all';
   // The scope (All / Internal / Agency) follows the team picked; Needs review keeps the last one
   const [lastScope, setLastScope] = useState<Scope>('all');
   const picked = teams.find(t => t.id === current) ?? null;
@@ -192,9 +194,11 @@ export default function Leaderboard() {
               onClick={() => setView(x.id)}>{x.label}</button>
           ))}
         </div>
-        <button className={`review-btn ${current === 'review' ? 'on' : ''}`} onClick={() => setView('review')}>
-          Needs review {reviewCount > 0 && <span className="count warn">{reviewCount}</span>}
-        </button>
+        {canReview && (
+          <button className={`review-btn ${current === 'review' ? 'on' : ''}`} onClick={() => setView('review')}>
+            Needs review {reviewCount > 0 && <span className="count warn">{reviewCount}</span>}
+          </button>
+        )}
       </div>
       {current !== 'review' && (
         <nav className="teams" role="tablist" aria-label="Team">
@@ -524,7 +528,7 @@ function Review({ items }: { items: ReviewItem[] }) {
             </button>
             <div className="rbar">
               <p className="hint">{REVIEW_LABEL[g.kind].hint}</p>
-              <button className="btn-ghost small" onClick={() => downloadCsv(g.kind, g.items)}>
+              <button className="btn-ghost small dl" onClick={() => downloadCsv(g.kind, g.items)}>
                 ⬇ Download CSV{g.kind === 'no_editor' ? ` (${new Set(g.items.map(i => i.taskUrl ?? i.briefId)).size} tasks)` : ''}
               </button>
             </div>
@@ -612,7 +616,7 @@ function UnassignedGroup({ editors }: { editors: EditorRow[] }) {
       </button>
       <div className="rbar">
         <p className="hint">These people are in a task&apos;s Editor field, so they get credit and show under All, but they aren&apos;t on any team list, so Internal / Agency and team boards leave them out. Tell us their team (or that they aren&apos;t an editor) to place them.</p>
-        <button className="btn-ghost small" onClick={download}>⬇ Download CSV ({editors.length})</button>
+        <button className="btn-ghost small dl" onClick={download}>⬇ Download CSV ({editors.length})</button>
       </div>
       {open && (
         <div className="scroll">
@@ -671,7 +675,7 @@ function MissingEditorsGroup() {
       </button>
       <div className="rbar">
         <p className="hint">ClickUp tasks on live boards with an empty Editor field that should have one: they have ad spend, a finished edit, or are past the brief stage. Set the Editor in ClickUp and they drop off after the next sync.</p>
-        <button className="btn-ghost small" onClick={download}>⬇ Download CSV ({rows.length} tasks)</button>
+        <button className="btn-ghost small dl" onClick={download}>⬇ Download CSV ({rows.length} tasks)</button>
       </div>
       {open && (
         <>

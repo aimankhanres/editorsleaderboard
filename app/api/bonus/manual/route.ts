@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireScreen } from '@/lib/guard';
 import { cfg } from '@/lib/config';
 import { safeEqual } from '@/lib/auth';
 import { ensureTaskTables, kvGet, kvSet } from '@/lib/store';
@@ -8,6 +9,8 @@ const LINES = new Set(['blockers', 'recurring_blockers']);
 
 /** PUT { month, key, line, value (0–100 or null), password? } : a hand-scored scorecard line (SETTINGS_PASSWORD if set) */
 export async function PUT(req: Request) {
+  const g = await requireScreen('bonus');
+  if (g.res) return g.res;
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   const b = await req.json().catch(() => null) as { month?: string; key?: string; line?: string; value?: number | null; password?: string } | null;
   const pw = process.env.SETTINGS_PASSWORD?.trim();
