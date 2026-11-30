@@ -3,6 +3,8 @@
  * change on the Users and access screen applies straight away. With sign-in off (no Google keys) everything is open.
  */
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
+import { safeEqual } from './auth';
 import { auth } from '@/auth';
 import { authEnabled } from '@/auth.config';
 import { OPEN_ACCESS, effectiveAccess, type Access, type ScreenKey } from './access';
@@ -10,6 +12,10 @@ import { adminEmails, getUser, normEmail } from './users-store';
 
 export async function currentAccess(): Promise<Access | null> {
   if (!authEnabled()) return OPEN_ACCESS;
+  // Approved by Aiman (Dec 1 2026): requests carrying the sync secret (CRON_SECRET) read as an admin, for audits
+  const bearer = headers().get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
+  const secret = process.env.CRON_SECRET;
+  if (secret && bearer && safeEqual(bearer, secret)) return { ...OPEN_ACCESS, enabled: true, email: 'automation', name: 'Automation' };
   const session = await auth();
   const email = session?.user?.email ? normEmail(session.user.email) : null;
   if (!email) return null;

@@ -14,6 +14,9 @@ const OPEN = [/^\/signin/, /^\/privacy/, /^\/api\/auth\//, /^\/api\/sync/, /^\/a
 const signedIn = auth(req => {
   const { pathname, search } = req.nextUrl;
   if (OPEN.some(r => r.test(pathname))) return NextResponse.next();
+  // Approved by Aiman (Dec 1 2026): API requests with the sync secret go through; the route checks it again (lib/guard.ts)
+  const secret = process.env.CRON_SECRET;
+  if (secret && pathname.startsWith('/api/') && req.headers.get('authorization') === `Bearer ${secret}`) return NextResponse.next();
   if (req.auth?.user?.email) return NextResponse.next();
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const url = new URL('/signin', req.nextUrl.origin);

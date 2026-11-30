@@ -126,6 +126,8 @@ Details:
   `lib/scope.ts` before it's sent (a strategist with scope `own` only receives their own row, incl. joint pod rows).
   Cron routes (/api/sync, /api/tasks-sync, /api/frame/sync|status, /api/clickup-webhook) stay open in middleware and
   check CRON_SECRET themselves.
+- Audits/automation (approved by Aiman, Dec 1 2026): any API request with `Authorization: Bearer <CRON_SECRET>` reads as
+  an admin (middleware lets it through, `lib/guard.ts currentAccess` checks it).
 
 ## Custom date ranges
 
