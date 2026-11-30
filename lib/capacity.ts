@@ -21,6 +21,8 @@ export type CapacityMember = {
   key: string; name: string; role: string; tier: Tier;
   /** finished in the period: videos vs statics (ClickUp "Size" Static 4x5 / "Video Format/Style" Static) */
   videos: number; statics: number; minutes: number;
+  /** finished videos whose length is known (single-video Frame.io link) */
+  timed: number;
   /** KPI for each day of `days` (from the Settings rules; 0 on a day off) */
   dayKpi: number[];
   /** other teams this person is also on (their edits are split by the board each task came from) */
@@ -44,13 +46,15 @@ export type CapacityTeam = {
   /** one week of this team's capacity, and how far the open queue is above it (0 = no backlog) */
   weekCapacity: number; backlog: number;
   tracked: number; behind: number; history: { week: string; done: number; target: number }[];
+  /** minutes of finished video, and how many of the finished videos have a known length */
+  minutes: number; videos: number; timed: number;
 };
 export type CapacityPayload = {
   /** week: Monday–Sunday; range: custom from–to (week/weekEnd are then the range's first and last day) */
   mode: 'week' | 'range';
   week: string; weekEnd: string; days: string[]; today: string; timezone: string; current: boolean;
   teams: CapacityTeam[];
-  company: { editors: number; done: number; target: number; expected: number; remaining: number; open: number; behind: number };
+  company: { editors: number; done: number; target: number; expected: number; remaining: number; open: number; behind: number; minutes: number; videos: number; timed: number };
   maxDays: number;
   kpiRules: ReturnType<typeof describeRules>;
   mirror: { tasks: number; lastSync: string | null; caughtUp: boolean };
@@ -144,7 +148,7 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
       const target = m.id ? Math.round(kpiSum(mm.role, days)) : 0;
       const expected = m.id ? Math.round(kpiSum(mm.role, days.filter(d => d <= today))) : 0;
       const slack = perDayFor(team, mm.role, today) || 1;
-      const pace: Pace = !m.id ? 'none' : tier === 'lead' ? 'lead' : done >= target ? 'met' : done >= expected - slack ? 'on' : 'behind';
+      const pace: Pace = !m.id ? 'none' : tier === 'lead' && !target ? 'lead' : done >= target ? 'met' : done >= expected - slack ? 'on' : 'behind';
       const openN = m.id ? (openBy.get(m.id) ?? []).filter(o => countsOnTeam(key, team.id, o.board)).reduce((a, o) => a + o.n, 0) : 0;
       return {
         key, name: m.name, role: m.role, tier, inClickUp: m.id != null, days: counts, done, target, expected,
@@ -152,6 +156,7 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
         remaining: Math.max(0, target - done), open: openN, pace, tasks: mine.map(({ board: _b, secs: _s, ...t }) => t),
         minutes: Math.round(mine.reduce((a, t) => a + t.secs, 0) / 6) / 10,
         videos: mine.filter(t => !t.isStatic).length, statics: mine.filter(t => t.isStatic).length,
+        timed: mine.filter(t => !t.isStatic && t.secs > 0).length,
         alsoOn: [...new Set(TEAMS.filter(t => t.id !== team.id && t.members.some(x => memberKey(x) === key)).map(t => teamName.get(t.id) ?? t.id))],
       };
     });
@@ -170,6 +175,7 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
         dayKpi: days.map(() => 0), remaining: 0, open: openN, pace: 'none', tasks: mine.map(({ board: _b, secs: _s, ...t }) => t),
         minutes: Math.round(mine.reduce((a, t) => a + t.secs, 0) / 6) / 10,
         videos: mine.filter(t => !t.isStatic).length, statics: mine.filter(t => t.isStatic).length, alsoOn: [],
+        timed: mine.filter(t => !t.isStatic && t.secs > 0).length,
       });
     }
     const tracked = members.filter(x => x.inClickUp && !x.guestFrom);
@@ -188,7 +194,8 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
       id: team.id, name: team.name, group: team.group, kpi: team.kpi, workDays, measured, members,
       kpiLabel: (r => (r ? `${Math.round((r.perWeek / r.workdays) * 100) / 100}/day · ${r.perWeek}/week` : 'no KPI'))(ruleFor(rules, team, 'Editor', weekEnd < today ? weekEnd : today)),
       done: sum(x => x.done), target: sum(x => x.target), expected: sum(x => x.expected), remaining: sum(x => x.remaining),
-      open: sum(x => x.open), idle: tracked.filter(x => x.open === 0 && x.tier !== 'lead').length,
+      open: sum(x => x.open), idle: tracked.filter(x => x.open === 0 && !(x.tier === 'lead' && x.target === 0)).length,
+      minutes: Math.round(sum(x => x.minutes)), videos: sum(x => x.videos), timed: sum(x => x.timed),
       weekCapacity, backlog: Math.max(0, sum(x => x.open) - weekCapacity), tracked: tracked.length,
       behind: tracked.filter(x => x.pace === 'behind').length, history,
     };
@@ -203,9 +210,9 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
     const prev = people.get(m.key);
     if (!prev) { people.set(m.key, { ...m }); continue; }
     const target = Math.max(prev.target, m.target), expected = Math.max(prev.expected, m.expected), done = prev.done + m.done;
-    const pace: Pace = m.tier === 'lead' ? 'lead' : done >= target ? 'met' : done >= expected - 1 ? 'on' : 'behind';
+    const pace: Pace = m.tier === 'lead' && !target ? 'lead' : done >= target ? 'met' : done >= expected - 1 ? 'on' : 'behind';
     people.set(m.key, { ...prev, done, target, expected, remaining: Math.max(0, target - done), open: prev.open + m.open, pace,
-      videos: prev.videos + m.videos, statics: prev.statics + m.statics, minutes: prev.minutes + m.minutes });
+      videos: prev.videos + m.videos, statics: prev.statics + m.statics, minutes: prev.minutes + m.minutes, timed: prev.timed + m.timed });
   }
   const ppl = [...people.values()];
   const s = (f: (x: CapacityMember) => number) => ppl.reduce((a, x) => a + f(x), 0);
@@ -216,6 +223,7 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
     company: {
       editors: ppl.length, done: s(x => x.done), target: s(x => x.target), expected: s(x => x.expected),
       remaining: s(x => x.remaining), open: s(x => x.open), behind: ppl.filter(x => x.pace === 'behind').length,
+      minutes: Math.round(s(x => x.minutes)), videos: s(x => x.videos), timed: s(x => x.timed),
     },
     mirror: {
       tasks: Number(stats[0].n),

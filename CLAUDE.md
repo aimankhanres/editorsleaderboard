@@ -60,7 +60,7 @@ Details:
 
 ## Capacity screen (`/capacity`, burger menu)
 
-- Edits finished per editor per day/week vs team KPI (`kpi` in `lib/teams.ts`): Resizing 2/day, 14/week; every other
+- Edits finished per editor vs the KPI rules on the Settings screen (kv `kpi_rules`, defaults in `lib/kpi.ts`). Since Nov 30 2026: editors 5/week (October 3/week), Resizing 14/week, Resizing seniors 5/week, other seniors and leads 2/week, Resizing leads 0. A Capacity "Minutes of video" card and team totals show finished video minutes (only single-video Frame.io links have a length).
   team (incl. Iterations, Rips) 1/day, 5/week. Workdays = perWeek / perDay from Monday (7 for Resizing, Mon–Fri else).
 - Source: `cu_tasks`, a mirror of every ClickUp task with an Editor, kept by `/api/tasks-sync` (2nd step of the GitHub
   workflow; incremental by date_updated, oldest first, resumable; state in `kv.tasks_sync`). A task is done on its

@@ -32,6 +32,8 @@ type Range = { from: string; to: string };
 
 const skuLabel = (name: string) => name.replace(/\s+(Internal|Variations|Agency)$/, '').replace(/^Cin$/, 'Cinnamon');
 
+const fmtMin = (m: number) => (m >= 600 ? `${Math.round(m / 60).toLocaleString()} h` : `${Math.round(m).toLocaleString()} min`);
+
 export default function Capacity() {
   const [week, setWeek] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
@@ -104,12 +106,14 @@ export default function Capacity() {
       if (!prev) { people.set(m.key, m); continue; }
       const target = Math.max(prev.target, m.target), expected = Math.max(prev.expected, m.expected), done = prev.done + m.done;
       people.set(m.key, { ...prev, done, target, expected, remaining: Math.max(0, target - done), open: prev.open + m.open,
-        pace: prev.tier === 'lead' ? 'lead' : !target ? prev.pace : done >= target ? 'met' : done >= expected - 1 ? 'on' : 'behind' });
+        minutes: prev.minutes + m.minutes, videos: prev.videos + m.videos, timed: prev.timed + m.timed,
+        pace: !target ? prev.pace : done >= target ? 'met' : done >= expected - 1 ? 'on' : 'behind' });
     }
     const p = [...people.values()];
     const sum = (f: (x: CapacityMember) => number) => p.reduce((a, x) => a + f(x), 0);
     return { editors: p.length, done: sum(x => x.done), target: sum(x => x.target), expected: sum(x => x.expected),
-      remaining: sum(x => x.remaining), open: sum(x => x.open), behind: p.filter(x => x.pace === 'behind').length };
+      remaining: sum(x => x.remaining), open: sum(x => x.open), behind: p.filter(x => x.pace === 'behind').length,
+      minutes: Math.round(sum(x => x.minutes)), videos: sum(x => x.videos), timed: sum(x => x.timed) };
   })();
   // Headcount, idle editors and backlogged pipelines for the selected tab (each person once)
   const view = (() => {
@@ -121,7 +125,7 @@ export default function Capacity() {
     }
     const all = [...everyone.values()];
     const tracked = all.filter(m => m.inClickUp);
-    const idle = tracked.filter(m => m.open === 0 && m.tier !== 'lead').sort((a, b) => a.name.localeCompare(b.name));
+    const idle = tracked.filter(m => m.open === 0 && !(m.tier === 'lead' && m.target === 0)).sort((a, b) => a.name.localeCompare(b.name));
     const backlogged = inView.filter(t => t.backlog > 0).sort((a, b) => b.backlog - a.backlog);
     return { total: all.length, tracked: tracked.length, idle, backlogged, pipelines: inView.filter(t => t.tracked > 0).length,
       backlog: backlogged.reduce((a, t) => a + t.backlog, 0) };
@@ -190,7 +194,8 @@ export default function Capacity() {
             <Stat label="Left to KPI" value={`${c.remaining}`} sub={data.current ? `more edits needed to hit KPI ${period}` : 'edits short of KPI'} accent />
             <Stat label="Behind pace" value={`${c.behind}`} sub={`of ${c.editors} editors · ${c.open} tasks in queue`} warn={c.behind > 0} />
           </section>
-          <section className="stats stats-3">
+          <section className="stats">
+            <Stat label="Minutes of video" value={fmtMin(c.minutes)} sub={c.videos ? `${c.timed} of ${c.videos} finished videos have a length in Frame.io` : `no finished videos ${period}`} />
             <Stat label="Total editors" value={`${view.total}`} sub={view.total === view.tracked ? 'all counted in ClickUp' : `${view.tracked} counted · ${view.total - view.tracked} agency / not in ClickUp`} />
             <button className={`stat stat-btn ${view.idle.length ? 'warn' : ''}`} onClick={() => setShowIdle(v => !v)} aria-expanded={showIdle} disabled={!view.idle.length}>
               <div className="stat-label">Idle editors {view.idle.length > 0 && <span className="stat-more">{showIdle ? 'Hide' : 'Show'}</span>}</div>
@@ -266,7 +271,7 @@ function TeamCard({ team, data, forceOpen }: { team: CapacityTeam; data: Capacit
           <div className="cap-summary">
             <div className="cap-progress" title={data.current ? `Expected by today: ${team.expected}` : undefined}>
               <div className="cap-bar"><span style={{ width: `${fill}%` }} />{data.current && <i style={{ left: `${mark}%` }} />}</div>
-              <div className="cap-nums"><b>{team.done}</b> / {team.target} edits · <b>{team.remaining}</b> left to KPI · <b>{team.open}</b> in queue</div>
+              <div className="cap-nums"><b>{team.done}</b> / {team.target} edits · <b>{team.remaining}</b> left to KPI · <b>{team.open}</b> in queue · <b title={`${team.timed} of ${team.videos} videos have a length in Frame.io`}>{fmtMin(team.minutes)}</b> of video</div>
             </div>
             <div className="spark" aria-label="Last 8 weeks, edits done vs capacity">
               {team.history.map(h => (
@@ -306,7 +311,7 @@ function TeamCard({ team, data, forceOpen }: { team: CapacityTeam; data: Capacit
             </div>
             {members.map((m, i) => (
               <Fragment key={m.key}>
-                {(i === 0 || members[i - 1].tier !== m.tier) && <div className={`tier-sep ${m.tier}`}>{TIER_LABEL[m.tier]}s{m.tier === 'lead' ? ' · KPI 0, manage the team' : ''}</div>}
+                {(i === 0 || members[i - 1].tier !== m.tier) && <div className={`tier-sep ${m.tier}`}>{TIER_LABEL[m.tier]}s{m.tier === 'lead' && members.filter(x => x.tier === 'lead').every(x => !x.target) ? ' · KPI 0, manage the team' : ''}</div>}
                 <MemberRow m={m} team={team} data={data} cols={cols} />
               </Fragment>
             ))}
@@ -342,7 +347,7 @@ function MemberRow({ m, team, data, cols }: { m: CapacityMember; team: CapacityT
           const cls = !m.inClickUp || future ? 'blank' : !dayKpi ? (n > 0 ? 'hit' : 'blank') : n >= dayKpi ? 'hit' : n > 0 ? 'part' : off ? 'blank' : 'miss';
           return <span key={d} role="cell" className={`c-day cell ${cls} ${off ? 'off' : ''} ${d === data.today ? 'today' : ''}`}>{!m.inClickUp || future ? '' : n}</span>;
         })}
-        <span role="cell" className="r c-done">{m.inClickUp ? <><b>{m.done}</b>{m.tier !== 'lead' && !m.guestFrom && <small>/{m.target}</small>}</> : '—'}</span>
+        <span role="cell" className="r c-done">{m.inClickUp ? <><b>{m.done}</b>{(m.tier !== 'lead' || m.target > 0) && !m.guestFrom && <small>/{m.target}</small>}</> : '—'}</span>
         <span role="cell" className="c-prog">{m.inClickUp && <span className="bar"><span style={{ width: `${fill}%` }} /></span>}</span>
         <span role="cell" className="r">{m.inClickUp ? m.remaining : '—'}</span>
         <span role="cell" className="r">{m.inClickUp ? m.open : '—'}</span>

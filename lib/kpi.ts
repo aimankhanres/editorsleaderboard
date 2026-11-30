@@ -21,9 +21,13 @@ export type KpiRule = {
 
 export const DEFAULT_RULES: KpiRule[] = [
   { id: 'base', team: '*', tier: '*', perWeek: 5, workdays: 5, from: '2026-01-01', to: null, note: '1 a day, Mon–Fri' },
-  { id: 'resizing', team: 'resizing', tier: '*', perWeek: 14, workdays: 7, from: '2026-01-01', to: null, note: '2 a day, every day' },
-  { id: 'leads', team: '*', tier: 'lead', perWeek: 0, workdays: 5, from: '2026-01-01', to: null, note: 'Leads manage the team' },
-  { id: 'oct-2026', team: '*', tier: '*', perWeek: 3, workdays: 5, from: '2026-10-01', to: '2026-10-31', note: 'October: 3 a week (Resizing keeps its own rule)' },
+  { id: 'resizing', team: 'resizing', tier: '*', perWeek: 14, workdays: 5, from: '2026-01-01', to: null, note: '14 a week, Mon–Fri' },
+  // Farwa, Nov 30 2026: Resizing seniors 5 a week; other teams' seniors and leads 2 a week; Resizing leads stay 0
+  { id: 'resizing-senior', team: 'resizing', tier: 'senior', perWeek: 5, workdays: 5, from: '2026-01-01', to: null, note: 'Resizing seniors: 5 a week' },
+  { id: 'resizing-lead', team: 'resizing', tier: 'lead', perWeek: 0, workdays: 5, from: '2026-01-01', to: null, note: 'Resizing leads manage the team' },
+  { id: 'seniors', team: '*', tier: 'senior', perWeek: 2, workdays: 5, from: '2026-01-01', to: null, note: 'Seniors: 2 a week' },
+  { id: 'leads', team: '*', tier: 'lead', perWeek: 2, workdays: 5, from: '2026-01-01', to: null, note: 'Leads: 2 a week' },
+  { id: 'oct-2026', team: '*', tier: '*', perWeek: 3, workdays: 5, from: '2026-10-01', to: '2026-10-31', note: 'October: 3 a week for editors (Resizing, seniors and leads keep their own)' },
 ];
 
 export const dowOf = (ymd: string) => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon=0
