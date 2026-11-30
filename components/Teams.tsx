@@ -28,13 +28,15 @@ export default function Teams() {
   }, []);
   useEffect(() => { load(period); }, [period, load]);
 
-  const teams = data?.teams ?? [];
+  // Resizing is hidden here for now, like on the Editors screen (Aiman, Nov 30 2026): totals leave out spend that only
+  // landed on Resizing
+  const teams = (data?.teams ?? []).filter(t => t.group !== 'Resizing');
   const internal = teams.filter(t => t.group !== 'Agency');
   const agency = teams.filter(t => t.group === 'Agency');
   const sum = (ts: TeamBoard[]) => ts.reduce((a, t) => a + t.spend, 0);
   // Totals count each dollar once (a resized agency brief credits an agency AND a resize editor); team cards keep their own
-  const tI = data?.scopeSpend?.internal ?? sum(internal), tA = data?.scopeSpend?.agency ?? sum(agency);
-  const tAll = data?.scopeSpend?.all ?? tI + tA;
+  const tI = data?.scopeSpend?.['internal-x'] ?? sum(internal), tA = data?.scopeSpend?.agency ?? sum(agency);
+  const tAll = data?.scopeSpend?.['all-x'] ?? tI + tA;
   const review = data ? data.total - data.attributed : 0;
 
   return (
@@ -58,7 +60,7 @@ export default function Teams() {
             <Stat label="Not credited yet" value={money(review)} sub="ads in Needs review on Editors" warn={review > 0} />
           </section>
           <Section title="Internal" teams={internal} total={tI} />
-          <Section title="Agency" teams={agency} total={tA} note="Agency briefs (6-digit IDs) are credited to the original editor in the agency's ClickUp. When Resizing resized them, the same spend also counts on the Resizing board, so Internal + Agency can add up to more than the total credited." />
+          <Section title="Agency" teams={agency} total={tA} note="Agency briefs (6-digit IDs) are credited to the original editor in the agency's ClickUp. (Resizing is hidden on this screen for now.)" />
           <p className="cap-foot">
             A person on two teams counts on each team only for briefs from that team&apos;s ClickUp board (task origin); briefs from other lists count
             on their first team. Click a team to open it on the Editors screen.
