@@ -379,7 +379,9 @@ function Podium({ editors, moves, superWinnerSpend }: { editors: EditorRow[]; mo
     <section className="podium">
       {order.map(e => (
         <div key={e.key} className={`step p${e.rank}`}>
+          <span className="step-halo" aria-hidden="true" />
           <div className="medal">{e.rank}</div>
+          <div className="p-inner">
           <Avatar name={e.name} src={e.avatar} size={e.rank === 1 ? 68 : 56} tier={e.tier} />
           <div className="p-name">{e.name}</div>
           <div className="p-role">{e.tier && <span className={`tier-badge ${e.tier}`}>{TIER_LABEL[e.tier]}</span>} {e.role}</div>
@@ -390,6 +392,7 @@ function Podium({ editors, moves, superWinnerSpend }: { editors: EditorRow[]; mo
             {moves && <Move e={e} />}
           </div>
           <div className="p-sub">{e.briefs.length} briefs · {e.ads} ads</div>
+          </div>
         </div>
       ))}
     </section>

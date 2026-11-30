@@ -739,32 +739,36 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 .wp.super { background: rgba(228, 87, 46, .1); color: #e4572e; border: 1px solid rgba(228, 87, 46, .3); }
 @media (max-width: 640px) { .podium .p-sub { display: none; } }
 
-/* ===================== Winner cards: ongoing motion (Editors + Strategists) ===================== */
-/* A soft gold light travels down the list, card by card, every few seconds; super winners ($75K+) also glow warm
-   and their badge breathes. Cheap (background-position + box-shadow only) and off for reduced-motion users. */
+/* ===================== Winner list cards: calm (they only slide in when a row opens) ===================== */
 .winner-list li.super { background: linear-gradient(90deg, rgba(228, 87, 46, .12), var(--win-soft) 45%); border-color: rgba(228, 87, 46, .35); }
 @media (prefers-reduced-motion: no-preference) {
-  .winner-list li, .sd-winlist li {
-    position: relative; overflow: hidden;
-    animation: slide-in .35s ease both;
-    animation-delay: calc(var(--i, 0) * 35ms);
-  }
-  .winner-list li::after, .sd-winlist li::after {
-    content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
-    background: linear-gradient(105deg, transparent 38%, rgba(255, 221, 120, .32) 50%, transparent 62%);
-    background-size: 280% 100%; background-repeat: no-repeat; background-position: 160% 0;
-    animation: card-shine 5.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .22s + .6s);
-  }
-  .winner-list li.super, .sd-winlist li.super {
-    animation: slide-in .35s ease both, super-glow 2.8s ease-in-out infinite;
-    animation-delay: calc(var(--i, 0) * 35ms), calc(var(--i, 0) * .15s);
-  }
-  .winner-list li.super::after, .sd-winlist li.super::after {
-    background-image: linear-gradient(105deg, transparent 38%, rgba(255, 170, 110, .38) 50%, transparent 62%);
-  }
-  .winner-list .super-tag, .sd-winlist .super-tag { display: inline-block; animation: tag-breathe 2.2s ease-in-out infinite; }
-  .winner-list li:hover, .sd-winlist li:hover { transform: translateX(3px); transition: transform .2s ease; }
+  .winner-list li, .sd-winlist li { animation: slide-in .35s ease both; animation-delay: calc(var(--i, 0) * 35ms); }
 }
-@keyframes card-shine { 0% { background-position: 160% 0; } 45%, 100% { background-position: -60% 0; } }
-@keyframes super-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(228, 87, 46, 0); } 50% { box-shadow: 0 0 0 3px rgba(228, 87, 46, .14), 0 0 18px rgba(228, 87, 46, .22); } }
-@keyframes tag-breathe { 0%, 100% { transform: scale(1); filter: none; } 50% { transform: scale(1.08); filter: brightness(1.15); } }
+
+/* ===================== Podium cards: ongoing motion (Editors + Strategists, top 3) ===================== */
+/* Each card has a thin halo in its medal colour that slowly travels round the edge, floats gently and breathes a
+   soft glow. 1st is a little brighter and slower; the cards are out of step so the podium never moves as one block. */
+.step-halo { position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: .9;
+  background: conic-gradient(from var(--ang, 0deg), transparent 0deg, var(--halo) 40deg, transparent 110deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.p1 .step-halo { --halo: var(--gold); } .p2 .step-halo { --halo: var(--silver); } .p3 .step-halo { --halo: var(--bronze); }
+@property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .podium .step-halo { animation: halo-spin 9s linear infinite; }
+  .podium .p1 .step-halo { animation-duration: 7s; }
+  .podium .p2 .step-halo { animation-delay: -3s; } .podium .p3 .step-halo { animation-delay: -6s; }
+  .podium .step .p-inner { animation: card-float 5.5s ease-in-out infinite; }
+  .podium .step.p2 .p-inner { animation-delay: -1.8s; } .podium .step.p3 .p-inner { animation-delay: -3.6s; }
+  .podium .step.p1 .avatar { animation: ring-breathe-gold 3.2s ease-in-out infinite; }
+  .podium .step.p2 .avatar { animation: ring-breathe-silver 3.6s ease-in-out -1.2s infinite; }
+  .podium .step.p3 .avatar { animation: ring-breathe-bronze 3.6s ease-in-out -2.4s infinite; }
+}
+.p-inner { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
+@keyframes halo-spin { to { --ang: 360deg; } }
+@keyframes card-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes ring-breathe-gold { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold), 0 0 0 5px rgba(227, 179, 65, 0); }
+  50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold), 0 0 18px 6px rgba(227, 179, 65, .35); } }
+@keyframes ring-breathe-silver { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 0 5px rgba(170, 179, 194, 0); }
+  50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 14px 4px rgba(170, 179, 194, .3); } }
+@keyframes ring-breathe-bronze { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--bronze), 0 0 0 5px rgba(201, 138, 85, 0); }
+  50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--bronze), 0 0 14px 4px rgba(201, 138, 85, .3); } }

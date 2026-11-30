@@ -225,7 +225,9 @@ function Podium({ rows, winnerSpend, superWinnerSpend }: { rows: StrategistRow[]
     <section className="podium">
       {order.map(s => (
         <div key={s.key} className={`step p${rank(s)}`}>
+          <span className="step-halo" aria-hidden="true" />
           <div className="medal">{rank(s)}</div>
+          <div className="p-inner">
           <span className="avatar strat" style={{ width: rank(s) === 1 ? 68 : 56, height: rank(s) === 1 ? 68 : 56, fontSize: rank(s) === 1 ? 24 : 20 }}>{initials(s.name)}</span>
           <div className="p-name" title={s.name}>{s.name}</div>
           <div className="p-role">{s.group}{s.pods.length ? ` · Pod ${s.pods.join(', ')}` : ''}</div>
@@ -235,6 +237,7 @@ function Podium({ rows, winnerSpend, superWinnerSpend }: { rows: StrategistRow[]
             {s.superWinners > 0 && <span className="super-pill" title={`Briefs over ${money(superWinnerSpend)}`}>🔥 {s.superWinners} super</span>}
           </div>
           <div className="p-sub">{s.briefs} briefs</div>
+          </div>
         </div>
       ))}
     </section>
