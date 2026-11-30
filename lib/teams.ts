@@ -378,10 +378,14 @@ const INTERNAL_BOARDS = new Set(TEAMS.filter(t => t.group !== 'Agency').map(t =>
  * from no team list, and agency-board work of internal people, stay on the person's home team (the first team they
  * are listed on). Agency teams are unchanged: their people keep everything on their own team.
  */
+export const NO_TEAM = ''; // work shown on no team board (still in the person's own total and in All)
 export function teamForCredit(key: string, board: string | null): string | null {
   const teams = TEAMS_OF.get(key);
   if (!teams?.length) return null;
   if (board && teams.includes(board)) return board;
+  // Iterations tasks done by people from other teams (Farwa, Nov 30 2026): only the Resizing editors show on Iterations;
+  // anyone else's Iterations work isn't shown on any team board (not on Iterations, not back on their own team)
+  if (board === 'iterations' && teams[0] !== 'resizing') return NO_TEAM;
   if (board && INTERNAL_BOARDS.has(board) && INTERNAL_BOARDS.has(teams[0])) return board;
   return teams[0];
 }
@@ -389,7 +393,7 @@ export function teamForCredit(key: string, board: string | null): string | null 
 /** Does a task on `board` count for this person on team `teamId`? (see teamForCredit; people on no team: always) */
 export function countsOnTeam(key: string, teamId: string, board: string | null): boolean {
   const team = teamForCredit(key, board);
-  return team == null || team === teamId;
+  return team == null || (team !== NO_TEAM && team === teamId);
 }
 
 /** Teams a person shows up on as a guest: internal boards they did tasks for without being listed there */

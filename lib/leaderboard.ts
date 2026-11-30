@@ -30,7 +30,7 @@ const TEAM_GROUP = new Map(TEAMS.map(t => [t.id, t.group]));
  * person isn't on any team list */
 function scopeOfCredit(key: string, board: string | null): string[] {
   const team = teamForCredit(key, board);
-  if (!team) return [];
+  if (!team) return []; // not on a team, or work shown on no team board (NO_TEAM)
   const group = TEAM_GROUP.get(team) ?? '';
   return [group === 'Agency' ? 'agency' : 'internal', group];
 }
@@ -61,6 +61,7 @@ export function allocate(
   const scopeSpend: ScopeSpend = { internal: 0, agency: 0 };
   let overlap = 0;
   let resizingOnly = 0;
+  let notShown = 0; // credited, but only to work shown on no team board (other teams' people on Iterations tasks)
 
   // Ad-name cross-check: only the editors on the team lists (lib/teams.ts). First name, plus a nickname
   // written in brackets, e.g. "Lucylen (Lucy) Pagado" matches "Lucylen" and "Lucy".
@@ -117,8 +118,12 @@ export function allocate(
     // which scopes this share of the ad shows up in (each scope counts it once, however many people get it)
     const landed = (eds: EditorRef[], b: BriefInfo, scopes: Set<string>) => {
       const board = boardOf({ listId: b.listId ?? null, workspace: b.workspace, product: b.product, name: b.taskName });
-      for (const e of eds) for (const sc of scopeOfCredit(e.key, board)) scopes.add(sc);
+      for (const e of eds) {
+        if (teamForCredit(e.key, board) === '') hidden = true;
+        for (const sc of scopeOfCredit(e.key, board)) scopes.add(sc);
+      }
     };
+    let hidden = false; // some of this share went to work that isn't shown on any team board
     const creditedTokens = new Set<string>(); // every name word of the credited editors
 
     for (const briefId of ad.briefIds) {
@@ -126,6 +131,8 @@ export function allocate(
       const base = { adId: ad.adId, adName: ad.adName, spend: share, briefId, taskUrl: info?.taskUrl ?? null };
       const scopes = new Set<string>();
       const countScopes = () => {
+        if (!scopes.size && hidden) notShown += share;
+        hidden = false;
         for (const sc of scopes) scopeSpend[sc] = (scopeSpend[sc] ?? 0) + share;
         // Without Resizing (the Editors screen hides it for now): a dollar that landed only on Resizing drops out
         if ([...scopes].some(sc => sc === 'Resizing')) {
@@ -212,7 +219,7 @@ export function allocate(
     // All = every credited dollar (people not on a team list too); Internal / Agency = only people on those teams
     overlap: round2(overlap),
     scopeSpend: { ...Object.fromEntries(Object.entries(scopeSpend).map(([k, v]) => [k, round2(v)])), all: round2(attributed),
-      'all-x': round2(attributed - resizingOnly), 'internal-x': round2(scopeSpend['internal-x'] ?? 0) } };
+      'all-x': round2(attributed - resizingOnly - notShown), 'internal-x': round2(scopeSpend['internal-x'] ?? 0) } };
 }
 
 export function rank(editors: Allocation['editors'], prev: Map<string, number>): EditorRow[] {

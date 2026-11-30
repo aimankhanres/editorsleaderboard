@@ -93,7 +93,8 @@ Details:
 
 - `lib/teams.ts teamForCredit`: a task counts on the team whose ClickUp list it is in. Someone on an internal team who did
   a task in another internal team's list shows up there too as a guest row ("From Resizing"), with only that work
-  (spend on Editors/Teams, edits on Capacity with no KPI). Tasks from no team list, and agency-board work of internal
+  (spend on Editors/Teams, edits on Capacity with no KPI). Exception (Farwa, Nov 30 2026): on Iterations only the Resizing
+  editors show as guests; other teams' people's Iterations work is shown on no team board (`NO_TEAM`). Tasks from no team list, and agency-board work of internal
   people, stay on the home team (first team listed). Agency teams are unchanged.
 - The Editors screen hides the Resizing team for now (`HIDDEN_GROUPS` in components/Leaderboard.tsx); All / Internal
   totals there use `scopeSpend['all-x'|'internal-x']` (spend that only landed on Resizing left out).
