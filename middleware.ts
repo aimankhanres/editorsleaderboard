@@ -9,7 +9,7 @@ import { authConfig, authEnabled } from './auth.config';
  */
 const { auth } = NextAuth(authConfig);
 
-const OPEN = [/^\/signin/, /^\/api\/auth\//, /^\/api\/sync/, /^\/api\/tasks-sync/, /^\/api\/clickup-webhook/, /^\/api\/frame\/status/, /^\/api\/frame\/sync/];
+const OPEN = [/^\/signin/, /^\/privacy/, /^\/api\/auth\//, /^\/api\/sync/, /^\/api\/tasks-sync/, /^\/api\/clickup-webhook/, /^\/api\/frame\/status/, /^\/api\/frame\/sync/];
 
 const signedIn = auth(req => {
   const { pathname, search } = req.nextUrl;

@@ -41,7 +41,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   // Who's signed in and what they may see (everything while sign-in is off)
   const [access, setAccess] = useState<Access | null>(null);
-  const bare = path === '/signin';
+  const bare = path === '/signin' || path === '/privacy';
   useEffect(() => {
     if (bare) return;
     fetch('/api/me', { cache: 'no-store' }).then(async r => {
