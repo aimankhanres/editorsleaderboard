@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CountUp from './CountUp';
 import type { EditorRow, LeaderboardPayload, ReviewItem, ReviewKind, TeamBoard } from '@/lib/types';
 import type { MissingReason, MissingTask } from '@/lib/missing';
 import { ago, initials, money } from '@/lib/format';
@@ -262,7 +263,7 @@ function TeamView({ team, total, label, custom, combined, winnerSpend, superWinn
       </section>
 
       {!withSpend.length && <div className="empty">No spend credited to the {team.name} team {when}.</div>}
-      {withSpend.length > 0 && !q && <Podium editors={withSpend.slice(0, 3)} moves={moves} />}
+      {withSpend.length > 0 && !q && <Podium key={team.id} editors={withSpend.slice(0, 3)} moves={moves} superWinnerSpend={superWinnerSpend} />}
 
       {withSpend.length > 0 && (
         <section className="card table-card">
@@ -372,7 +373,7 @@ function Move({ e }: { e: EditorRow }) {
   return <span className="move same" title="No change">–</span>;
 }
 
-function Podium({ editors, moves }: { editors: EditorRow[]; moves: boolean }) {
+function Podium({ editors, moves, superWinnerSpend }: { editors: EditorRow[]; moves: boolean; superWinnerSpend: number }) {
   const order = [editors[1], editors[0], editors[2]].filter(Boolean) as EditorRow[];
   return (
     <section className="podium">
@@ -382,12 +383,13 @@ function Podium({ editors, moves }: { editors: EditorRow[]; moves: boolean }) {
           <Avatar name={e.name} src={e.avatar} size={e.rank === 1 ? 68 : 56} tier={e.tier} />
           <div className="p-name">{e.name}</div>
           <div className="p-role">{e.tier && <span className={`tier-badge ${e.tier}`}>{TIER_LABEL[e.tier]}</span>} {e.role}</div>
-          <div className="p-spend">{money(e.spend)}</div>
+          <div className="p-spend"><CountUp value={e.spend} /></div>
           <div className="p-meta">
             {e.winners.length > 0 && <span className="winners"><Trophy size={13} />{e.winners.length} winner{e.winners.length === 1 ? '' : 's'}</span>}
-            <span>{e.briefs.length} briefs · {e.ads} ads</span>
+            {e.winners.some(w => w.spend >= superWinnerSpend) && <span className="super-pill">🔥 {e.winners.filter(w => w.spend >= superWinnerSpend).length} super</span>}
             {moves && <Move e={e} />}
           </div>
+          <div className="p-sub">{e.briefs.length} briefs · {e.ads} ads</div>
         </div>
       ))}
     </section>
@@ -417,7 +419,7 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
         return (
           <div key={e.key} className={`trow ${isOpen ? 'open' : ''} ${e.rank <= 3 ? `t${e.rank}` : ''}`} role="row">
             <button className="row-main" onClick={() => setOpen(isOpen ? null : e.key)} aria-expanded={isOpen}>
-              <span className="c-rank"><b>{moves ? e.rank : i + 1}</b>{moves && <Move e={e} />}</span>
+              <span className="c-rank">{(moves ? e.rank : i + 1) <= 3 ? <span className={`coin c${moves ? e.rank : i + 1}`}>{moves ? e.rank : i + 1}</span> : <b>{moves ? e.rank : i + 1}</b>}{moves && <Move e={e} />}</span>
               <span className="c-editor">
                 <Avatar name={e.name} src={e.avatar} size={34} tier={e.tier} />
                 <span className="who"><span className="name">{e.name}</span><RoleLine e={e} team={team} /></span>

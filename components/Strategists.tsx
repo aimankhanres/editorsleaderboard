@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StrategistPayload, StrategistRow } from '@/lib/strategists';
 import { initials, money } from '@/lib/format';
 import PeriodBar, { type Period } from './PeriodBar';
+import CountUp from './CountUp';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 
@@ -63,7 +64,7 @@ export default function Strategists() {
             <Stat label="No strategist" value={money(data.noStrategist.spend)} sub={`${data.noStrategist.ads} ads with no pod and no ClickUp Strategist`} warn={data.noStrategist.spend > 0} />
           </section>
 
-          {rows.length > 0 && !q && <Podium rows={rows.slice(0, 3)} winnerSpend={data.winnerSpend} />}
+          {rows.length > 0 && !q && <Podium key={`${period.month}-${period.range?.from ?? ''}-${scope}`} rows={rows.slice(0, 3)} winnerSpend={data.winnerSpend} superWinnerSpend={data.superWinnerSpend} />}
 
           <section className="controls cap-controls">
             <div className="seg" role="tablist" aria-label="Internal or agency">
@@ -80,8 +81,11 @@ export default function Strategists() {
           <div className="card table-frame">
             <table className="dtable">
               <thead>
-                <tr><th>#</th><th>Strategist</th><th className="r">Spend</th><th className="r" title="Ads whose name carries this pod: matches a Triple Whale filter on the pod">From pods</th><th className="r" title="Ads with no pod in the name, credited through the ClickUp Strategist field">From ClickUp</th><th>Share</th><th className="r">Briefs</th>
-                  <th className="r" title="Briefs whose ads add up to the winner threshold; 🔥 = super winners">Winners</th><th>Top editors</th></tr>
+                <tr><th>#</th><th>Strategist</th><th className="r">Spend</th>
+                  <th className="r" title="Briefs whose ads add up to the winner threshold; 🔥 = super winners">Winners</th>
+                  <th className="r" title="Ads whose name carries this pod, on the pod's own team's tasks">From pods</th>
+                  <th className="r" title="Ads credited through the ClickUp Strategist field (no pod, or a resize / another team's brief)">From ClickUp</th>
+                  <th>Share</th><th className="r">Briefs</th></tr>
               </thead>
               <tbody>
                 {rows.map((s, i) => <Row key={s.key} s={s} i={i} top={top} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} csvHref={`/api/strategists?${periodQs}&ads=${encodeURIComponent(s.key)}`} superWinnerSpend={data.superWinnerSpend} />)}
@@ -108,10 +112,13 @@ export default function Strategists() {
 }
 
 function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: StrategistRow; i: number; top: number; open: boolean; onToggle: () => void; csvHref: string; superWinnerSpend: number }) {
+  const [allWins, setAllWins] = useState(false);
+  const wins = allWins ? s.winners : s.winners.slice(0, 8);
+  const topEd = s.editors[0]?.spend ?? 0;
   return (
     <>
       <tr className={`drow ${open ? 'open' : ''} ${i < 3 ? `t${i + 1}` : ''}`} onClick={onToggle} aria-expanded={open}>
-        <td className={`rank-n r${i + 1}`}>{i + 1}</td>
+        <td className={`rank-n r${i + 1}`}>{i < 3 ? <span className={`coin c${i + 1}`}>{i + 1}</span> : i + 1}</td>
         <td>
           <div className="who-cell">
             <span className="avatar strat" style={{ width: 32, height: 32, fontSize: 12 }}>{initials(s.name)}</span>
@@ -120,61 +127,84 @@ function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: Stra
           </div>
         </td>
         <td className="r money-cell">{money(s.spend)}</td>
+        <td className="r"><WinPills n={s.winners.length} supers={s.superWinners} /></td>
         <td className="r">{s.podSpend ? money(s.podSpend) : <span className="faint">—</span>}</td>
         <td className="r">{s.clickupSpend ? money(s.clickupSpend) : <span className="faint">—</span>}</td>
         <td><div className="share-cell"><span className="bar"><span style={{ width: `${Math.max(2, top ? (s.spend / top) * 100 : 0)}%` }} /></span><small>{(s.share * 100).toFixed(1)}%</small></div></td>
         <td className="r">{s.briefs}</td>
-        <td className="r">{s.winners.length ? <span className="pill-n win">{s.winners.length}{s.superWinners > 0 && <span className="super-n">🔥{s.superWinners}</span>}</span> : <span className="faint">0</span>}</td>
-        <td><div className="chips">{s.editors.slice(0, 3).map(e => <span key={e.name} className="chip" title={money(e.spend)}>{e.name}</span>)}</div></td>
       </tr>
       {open && (
-        <tr className="dsub"><td colSpan={9}>
-          <div className="board-split">
-            <div className="bs-item">
-              <div className="bs-h"><span>Where the spend came from</span></div>
-              <ul className="mini-list"><li><span>Pod in the ad name</span><b>{money(s.podSpend)}</b></li><li><span>ClickUp Strategist field</span><b>{money(s.clickupSpend)}</b></li></ul>
-              <div className="bs-h" style={{ marginTop: 12 }}><span>Editors on their ads</span></div>
-              <ul className="mini-list">{s.editors.map(e => <li key={e.name}><span>{e.name}</span><b>{money(e.spend)}</b></li>)}</ul>
+        <tr className="dsub"><td colSpan={8}>
+          <div className="sdetail">
+            <div className="sd-strip">
+              <span className="sd-chip"><small>Pod in ad name</small><b>{money(s.podSpend)}</b></span>
+              <span className="sd-chip"><small>ClickUp / original brief</small><b>{money(s.clickupSpend)}</b></span>
+              <span className="sd-chip win"><small>Winning briefs</small><b>🏆 {s.winners.length}</b></span>
+              <span className="sd-chip super"><small>Super winners</small><b>🔥 {s.superWinners}</b></span>
+              <a className="sd-csv" href={csvHref} onClick={e => e.stopPropagation()}>
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                All {s.ads} ads (CSV)</a>
             </div>
-            <div className="bs-item" style={{ gridColumn: '1 / -1' }}>
-              <div className="bs-h"><span>Top {s.topAds.length} ads (spend credited to {s.name})</span>
-                <a className="btn-ghost small" href={csvHref} onClick={e => e.stopPropagation()}>Download all {s.ads} ads (CSV)</a></div>
-              <table className="score-table ads-table">
-                <thead><tr><th>Ad name</th><th>Source</th><th>Brief</th><th className="r">Spend</th></tr></thead>
-                <tbody>{s.topAds.map(a => {
-                  const w = s.winners.find(x => (a.briefId ? x.briefId === a.briefId : x.adName === a.adName));
-                  return (
-                    <tr key={a.adId}>
-                      <td className="ellip" title={a.adName}>{a.adName}{w && <span className={w.spend >= superWinnerSpend ? 'super-tag' : 'win-tag'} title={`Brief total ${money(w.spend)}`}>{w.spend >= superWinnerSpend ? 'Super' : 'Winner'}</span>}</td>
-                      <td className="muted" title={a.via !== 'pod' && a.pod != null ? `The ad name says Pod ${a.pod}, but this is a resize or another team's brief, so its original Strategist gets it` : undefined}>{a.via === 'pod' ? `Pod ${a.pod}` : a.pod != null ? 'Original brief' : 'ClickUp'}</td>
-                      <td className="mono">{a.briefId ? (a.taskUrl ? <a href={a.taskUrl} target="_blank" rel="noreferrer">{a.briefId}</a> : a.briefId) : '—'}</td>
-                      <td className="r">{money(a.spend)}</td>
-                    </tr>
-                  );
-                })}</tbody>
-              </table>
-            </div>
-            {s.winners.length > 0 && (
-              <div className="bs-item" style={{ gridColumn: '1 / -1' }}>
-                <div className="bs-h"><span>Winning briefs ({s.winners.length}{s.superWinners ? `, ${s.superWinners} super` : ''}): the brief&apos;s total spend</span></div>
-                <ul className="mini-list">{s.winners.map(w => (
-                  <li key={w.adId}><span className="ellip" title={w.adName}>{w.adName}{w.spend >= superWinnerSpend && <span className="super-tag">Super</span>}</span>
-                    <span className="mono">{w.taskUrl ? <a href={w.taskUrl} target="_blank" rel="noreferrer">{w.briefId}</a> : w.briefId}</span><b>{money(w.spend)}</b></li>
+            <div className="sd-grid">
+              <section className="sd-card sd-wins">
+                <h4>🏆 Winning briefs <span>all the brief&apos;s ads added together</span></h4>
+                {s.winners.length ? (
+                  <ol className="sd-winlist">
+                    {wins.map((w, k) => (
+                      <li key={w.adId} className={w.spend >= superWinnerSpend ? 'super' : ''} style={{ animationDelay: `${Math.min(k, 10) * 35}ms` }}>
+                        <span className="sw-spend">{money(w.spend)}</span>
+                        <span className="sw-name" title={w.adName}>{w.spend >= superWinnerSpend && <span className="super-tag lead">Super</span>}{w.adName}</span>
+                        <span className="sw-id mono">{w.briefId ? (w.taskUrl ? <a href={w.taskUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{w.briefId}</a> : w.briefId) : 'no brief ID'}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="muted">No brief reached the winner threshold in this period.</p>}
+                {s.winners.length > 8 && (
+                  <button className="sd-more" onClick={e => { e.stopPropagation(); setAllWins(v => !v); }}>{allWins ? 'Show fewer' : `Show all ${s.winners.length}`}</button>
+                )}
+              </section>
+              <section className="sd-card">
+                <h4>Editors on their ads</h4>
+                <ul className="sd-bars">
+                  {s.editors.map(e => (
+                    <li key={e.name}><span className="sb-name">{e.name}</span><b>{money(e.spend)}</b>
+                      <span className="sb-bar"><i style={{ width: `${topEd ? Math.max(3, (e.spend / topEd) * 100) : 0}%` }} /></span></li>
+                  ))}
+                </ul>
+                <h4 style={{ marginTop: 16 }}>Top briefs</h4>
+                <ul className="sd-briefs">{s.topBriefs.slice(0, 6).map(b => (
+                  <li key={b.briefId}><span className="mono">{b.taskUrl ? <a href={b.taskUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{b.briefId}</a> : b.briefId}</span>
+                    <span className="sb-task" title={b.taskName ?? ''}>{b.taskName}</span><b>{money(b.spend)}</b></li>
                 ))}</ul>
-              </div>
-            )}
-            <div className="bs-item" style={{ gridColumn: 'span 2' }}>
-              <div className="bs-h"><span>Top briefs</span></div>
-              <ul className="mini-list">{s.topBriefs.slice(0, 10).map(b => (
-                <li key={b.briefId}><span className="mono">{b.briefId}</span>
-                  <span className="ellip">{b.taskUrl ? <a href={b.taskUrl} target="_blank" rel="noreferrer">{b.taskName ?? 'Open task'}</a> : b.taskName}</span><b>{money(b.spend)}</b></li>
-              ))}</ul>
+              </section>
+              <section className="sd-card sd-span">
+                <h4>Top {s.topAds.length} ads <span>spend credited to {s.name}</span></h4>
+                <table className="sd-ads">
+                  <thead><tr><th>Ad name</th><th>Source</th><th>Brief</th><th className="r">Spend</th></tr></thead>
+                  <tbody>{s.topAds.map(a => {
+                    const w = s.winners.find(x => (a.briefId ? x.briefId === a.briefId : x.adName === a.adName));
+                    return (
+                      <tr key={a.adId}>
+                        <td className="sd-adname" title={a.adName}>{w && <span className={w.spend >= superWinnerSpend ? 'super-tag lead' : 'win-tag lead'} title={`Brief total ${money(w.spend)}`}>{w.spend >= superWinnerSpend ? 'Super' : 'Winner'}</span>}{a.adName}</td>
+                        <td className="muted" title={a.via !== 'pod' && a.pod != null ? `The ad name says Pod ${a.pod}, but this is a resize or another team's brief, so its original Strategist gets it` : undefined}>{a.via === 'pod' ? `Pod ${a.pod}` : a.pod != null ? 'Original brief' : 'ClickUp'}</td>
+                        <td className="mono">{a.briefId ? (a.taskUrl ? <a href={a.taskUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{a.briefId}</a> : a.briefId) : '—'}</td>
+                        <td className="r"><b>{money(a.spend)}</b></td>
+                      </tr>
+                    );
+                  })}</tbody>
+                </table>
+              </section>
             </div>
           </div>
         </td></tr>
       )}
     </>
   );
+}
+
+function WinPills({ n, supers }: { n: number; supers: number }) {
+  if (!n) return <span className="faint">0</span>;
+  return <span className="win-pills"><span className="wp win">🏆 {n}</span>{supers > 0 && <span className="wp super">🔥 {supers}</span>}</span>;
 }
 
 function Stat({ label, value, sub, warn, accent }: { label: string; value: string; sub?: string; warn?: boolean; accent?: boolean }) {
@@ -188,7 +218,7 @@ function Stat({ label, value, sub, warn, accent }: { label: string; value: strin
 }
 
 /** Top three strategists, same look as the Editors podium: 2nd · 1st · 3rd */
-function Podium({ rows, winnerSpend }: { rows: StrategistRow[]; winnerSpend: number }) {
+function Podium({ rows, winnerSpend, superWinnerSpend }: { rows: StrategistRow[]; winnerSpend: number; superWinnerSpend: number }) {
   const order = [rows[1], rows[0], rows[2]].filter(Boolean) as StrategistRow[];
   const rank = (s: StrategistRow) => rows.indexOf(s) + 1;
   return (
@@ -197,13 +227,14 @@ function Podium({ rows, winnerSpend }: { rows: StrategistRow[]; winnerSpend: num
         <div key={s.key} className={`step p${rank(s)}`}>
           <div className="medal">{rank(s)}</div>
           <span className="avatar strat" style={{ width: rank(s) === 1 ? 68 : 56, height: rank(s) === 1 ? 68 : 56, fontSize: rank(s) === 1 ? 24 : 20 }}>{initials(s.name)}</span>
-          <div className="p-name">{s.name}</div>
+          <div className="p-name" title={s.name}>{s.name}</div>
           <div className="p-role">{s.group}{s.pods.length ? ` · Pod ${s.pods.join(', ')}` : ''}</div>
-          <div className="p-spend">{money(s.spend)}</div>
+          <div className="p-spend"><CountUp value={s.spend} /></div>
           <div className="p-meta">
-            {s.winners.length > 0 && <span className="winners" title={`Briefs over ${money(winnerSpend)}`}>🏆 {s.winners.length} winner{s.winners.length === 1 ? '' : 's'}{s.superWinners > 0 ? ` · 🔥 ${s.superWinners}` : ''}</span>}
-            <span>{s.briefs} briefs</span>
+            {s.winners.length > 0 && <span className="winners" title={`Briefs over ${money(winnerSpend)}`}>🏆 {s.winners.length} winner{s.winners.length === 1 ? '' : 's'}</span>}
+            {s.superWinners > 0 && <span className="super-pill" title={`Briefs over ${money(superWinnerSpend)}`}>🔥 {s.superWinners} super</span>}
           </div>
+          <div className="p-sub">{s.briefs} briefs</div>
         </div>
       ))}
     </section>
