@@ -19,7 +19,7 @@ import { addDays, nextMonth } from './dates';
 import { viewChannels, type ChannelView } from './channels';
 import { PEOPLE, PERSON_BY_EMAIL, PODS, podOf, type Strategist } from './pods';
 import type { EditorRef, WinnerAd } from './types';
-import { creativeKey, winnerTotals } from './winners';
+import { creativeKey } from './winners';
 import { TEAMS, boardOf } from './teams';
 const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
@@ -85,6 +85,8 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   // A ClickUp Strategist user -> the pod person with that email, else their own row
   const norm = (n: string) => n.normalize('NFD').replace(/[^a-zA-Z ]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
   const byName = new Map(Object.values(PEOPLE).map(p => [norm(p.name), p]));
+  // Not strategists: placeholder / admin names that appear in the ClickUp Strategist field (Farwa, Dec 1 2026)
+  const NOT_STRATEGISTS = new Set(['p:karen-hardwick']);
   const fromClickUp = (e: EditorRef): Who => {
     // by email hash, else by the same full name (some people use a different email in ClickUp)
     const p = PERSON_BY_EMAIL.get(emailOf.get(e.key) ?? '') ?? byName.get(norm(e.name));
@@ -93,8 +95,43 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   const podsOf = new Map<string, Set<number>>();
   for (const [n, ps] of Object.entries(PODS)) { const k = joint(ps.map(fromPod)).key; podsOf.set(k, (podsOf.get(k) ?? new Set()).add(Number(n))); }
 
-  // Winners are briefs: all of a brief's ads added together; no brief ID -> by ad name (lib/winners)
-  const unitSpend = winnerTotals(ads);
+  /*
+   * One brief, one row (Farwa, Dec 1 2026). For brief rows and winners on this page:
+   *  - an ad whose name carries a resize reference ("rCIN-102186") belongs to that ORIGINAL brief;
+   *  - a resize task ("16x9_CIN-27257_rCIN-102186") belongs to its original brief too;
+   *  - a number-only key ("#102186", "#665-W9") joins the real brief of the same ClickUp task ("CIN-102186", "AOG#665-W9").
+   * Who gets credited is unchanged; only how briefs are grouped and counted as winners.
+   */
+  const RESIZE_REF = /(?:^|[^a-z])r(OO|AOG|CIN)[-_ ]?(\d{4,})(?!\d)/i;
+  const preferred = new Map<string, string>(); // ClickUp task id -> its best brief key (a real "CIN-…" over "#…")
+  const rank = (k: string) => (k.startsWith('#') ? 2 : k.includes('#') ? 1 : 0);
+  for (const ad of ads) for (const id of ad.briefIds) {
+    const t = briefs.get(id)?.taskId;
+    if (!t) continue;
+    const cur = preferred.get(t);
+    if (!cur || rank(id) < rank(cur)) preferred.set(t, id);
+  }
+  const canonical = (id: string, adName: string): string => {
+    const m = adName.match(RESIZE_REF);
+    if (m) return `${m[1].toUpperCase()}-${m[2]}`;
+    const info = briefs.get(id);
+    const orig = originalOf(info?.taskName);
+    if (orig) return orig;
+    if (id.includes('#')) {
+      const viaTask = info?.taskId ? preferred.get(info.taskId) : undefined;
+      if (viaTask && !viaTask.startsWith('#')) return viaTask;
+      const own = info?.taskName?.match(/^\s*(OO|AOG|CIN)[-_ ]?(\d{4,})/i);
+      if (own && id.replace(/\D/g, '') === own[2]) return `${own[1].toUpperCase()}-${own[2]}`;
+      if (viaTask) return viaTask;
+    }
+    return id;
+  };
+  // Winners are briefs (merged as above): all of a brief's ads added together; no brief ID -> by ad name
+  const unitSpend = new Map<string, number>();
+  for (const ad of ads) {
+    const keys = ad.briefIds.length ? [...new Set(ad.briefIds.map(id => `b:${canonical(id, ad.adName)}`))] : [`c:${creativeKey(ad.adName)}`];
+    for (const k of keys) unitSpend.set(k, (unitSpend.get(k) ?? 0) + ad.spend / keys.length);
+  }
   type Acc = Who & { spend: number; podSpend: number; clickupSpend: number; ads: Set<string>; adList: Map<string, StrategistAd>;
     briefs: Map<string, { taskName: string | null; taskUrl: string | null; spend: number }>;
     winners: Map<string, WinnerAd>; editors: Map<string, number>; products: Set<string>;
@@ -112,8 +149,9 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     a.spend += amount;
     if (via === 'pod') a.podSpend += amount; else a.clickupSpend += amount;
     a.ads.add(ad.adId);
-    const info = briefId ? briefs.get(briefId) : undefined;
-    const key = briefId ?? '(no brief ID)';
+    const canon = briefId ? canonical(briefId, ad.adName) : null;
+    const info = canon ? briefs.get(canon) ?? (briefId ? briefs.get(briefId) : undefined) : undefined;
+    const key = canon ?? '(no brief ID)';
     const b = a.briefs.get(key) ?? { taskName: info?.agency?.taskName ?? info?.taskName ?? (briefId ? null : ad.adName), taskUrl: info?.agency?.taskUrl ?? info?.taskUrl ?? null, spend: 0 };
     b.spend += amount;
     a.briefs.set(key, b);
@@ -125,8 +163,8 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     const ad1 = a.adList.get(ad.adId) ?? { adId: ad.adId, adName: ad.adName, spend: 0, via, pod, briefId, taskName: b.taskName, taskUrl: b.taskUrl };
     ad1.spend += amount;
     a.adList.set(ad.adId, ad1);
-    const wk = briefId ? `b:${briefId}` : `c:${creativeKey(ad.adName)}`, wSpend = unitSpend.get(wk) ?? 0;
-    if (wSpend >= cfg.winnerSpend && !a.winners.has(wk)) a.winners.set(wk, { adId: wk, adName: briefId ? (b.taskName ?? ad.adName) : ad.adName, spend: round2(wSpend), briefId: briefId ?? '', taskUrl: b.taskUrl, via });
+    const wk = canon ? `b:${canon}` : `c:${creativeKey(ad.adName)}`, wSpend = unitSpend.get(wk) ?? 0;
+    if (wSpend >= cfg.winnerSpend && !a.winners.has(wk)) a.winners.set(wk, { adId: wk, adName: canon ? (b.taskName ?? ad.adName) : ad.adName, spend: round2(wSpend), briefId: canon ?? '', taskUrl: b.taskUrl, via });
     const eds = [...(info?.status === 'ok' ? info.editors : []), ...(info?.agency?.editors ?? [])];
     for (const e of eds) a.editors.set(e.name, (a.editors.get(e.name) ?? 0) + amount / eds.length);
     const p = PRODUCT[(briefId ?? ad.adName).match(/^\s*(OO|AOG|CIN)/i)?.[1]?.toUpperCase() ?? ''];
@@ -140,7 +178,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     const raw = info?.agency?.strategists?.length ? info.agency.strategists
       : orig ? originals.get(orig) ?? []
       : info?.strategists ?? [];
-    return [...new Map(raw.map(fromClickUp).map(s => [s.key, s])).values()];
+    return [...new Map(raw.map(fromClickUp).filter(s => !NOT_STRATEGISTS.has(s.key)).map(s => [s.key, s])).values()];
   };
   // The team GROUP a brief's task sits in (Internal / Iterations / Variations / Resizing / Agency): SKUs don't matter
   const boardOfBrief = (id: string | null) => {
@@ -181,7 +219,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     // 1. The ad name's pod
     const pod = podOf(ad.adName);
     const people = pod != null ? PODS[pod] ?? [] : [];
-    if (pod != null && !PODS[pod] && pod !== 999) {
+    if (pod != null && !PODS[pod] && pod !== 999 && pod !== 998) { // 999 = Auto Bot, 998 = Karen (placeholder)
       const u = unknown.get(pod) ?? { spend: 0, ads: 0 };
       unknown.set(pod, { spend: u.spend + ad.spend, ads: u.ads + 1 });
     }

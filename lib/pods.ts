@@ -57,6 +57,9 @@ export const PEOPLE = {
   borna: P('Borna Draganic', ['0b2f04acc9750f6e'], 'Agency'),
   arthur: P('Arthur Wanzeler', ['f9891ad2bf964b10'], 'Agency', false),
   rhed: P('Rhed Brandon', ['3f755ac214609c96'], 'Agency', false),
+  // Farwa, Dec 1 2026: ClickUp's Pod 115 / Pod 116 tasks are Arthur Dantas / Rhed Perez (matched to ClickUp by name)
+  arthurd: P('Arthur Dantas', [], 'Agency'),
+  rhedp: P('Rhed Perez', [], 'Agency'),
   sean: P('Sean Robey', ['9dd8d548dea3d2f5'], 'Agency'),
   yusuf: P('Yusuf Kapoor', ['dd400d98a7e0c920'], 'Agency'),
   lucia: P('Lucia Garcia', ['41b787242ffcc878'], 'Agency'),
@@ -95,10 +98,10 @@ export const PODS: Record<number, Strategist[]> = {
   73: [S.hamza], 9999: [S.aamnah], // Pod9999 = Auto Bot + Aamnah: the bot is not a person
   101: [S.stevan], 102: [S.brett], 103: [S.peter], 104: [S.shourya], 105: [S.karolis], 106: [S.fotis], 107: [S.andrea],
   108: [S.eduardo], 109: [S.mario], 110: [S.nick], 111: [S.nojus], 112: [S.victor], 113: [S.henry], 114: [S.borna],
-  115: [S.arthur], 116: [S.rhed], 117: [S.sean], 118: [S.yusuf], 119: [S.lucia], 120: [S.kyle], 121: [S.matej],
+  115: [S.arthurd], 116: [S.rhedp], 117: [S.sean], 118: [S.yusuf], 119: [S.lucia], 120: [S.kyle], 121: [S.matej],
   122: [S.elissa], 123: [S.alextran], 124: [S.eman], 125: [S.jollie], 126: [S.aaron], 127: [S.jayden], 128: [S.alexd],
   129: [S.mei], 130: [S.cambell], 131: [S.harry], 132: [S.andrew], 133: [S.hakim], 134: [S.drew], 135: [S.anthony],
-  136: [S.xanth], 137: [S.martinn], 138: [S.keyan], 998: [S.karen],
+  136: [S.xanth], 137: [S.martinn], 138: [S.keyan],
 };
 
 /** Pod number written in an ad name: "Pod 111", "Pod111", "pod56", "Podd70", "POD-35". First one wins. */

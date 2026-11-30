@@ -7,9 +7,12 @@ import PeriodBar, { type Period } from './PeriodBar';
 import CountUp from './CountUp';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+const CHANNEL_NOTE = { meta: 'Meta ad spend', google: 'Google video ad spend (Search and Shopping not included)', all: 'Meta + Google video ad spend (Search and Shopping not included)' } as const;
+const CHANNEL_LABEL = { meta: 'Meta only', google: 'Google video only', all: 'Meta + Google video' } as const;
 
 export default function Strategists() {
-  const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'all' });
+  // Meta only by default (Farwa, Dec 1 2026): strategists are ranked on Meta spend; Google and All are a switch away
+  const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'meta' });
   const [data, setData] = useState<StrategistPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -53,12 +56,15 @@ export default function Strategists() {
       </header>
       <PeriodBar value={period} months={data?.months ?? [period.month]} onChange={setPeriod} min={data?.dataFrom} max={data?.dataTo} />
 
+      {data && data.dataTo && data.dataTo >= new Date().toISOString().slice(0, 10) && (!period.range || period.range.to >= data.dataTo) && (
+        <p className="muted" style={{ margin: '-6px 0 12px', fontSize: 13 }}>Today ({data.dataTo}) is still syncing, so today&apos;s numbers are partial.</p>
+      )}
       {error && <div className="banner">Couldn&apos;t refresh: {error}</div>}
       {!data && !error && <div className="empty">Loading…</div>}
       {data && (
         <>
           <section className="stats">
-            <Stat label="Credited to strategists" value={money(data.withStrategist)} sub={`${data.total ? Math.round((data.withStrategist / data.total) * 100) : 0}% of ${money(data.total)} spend`} />
+            <Stat label="Credited to strategists" value={money(data.withStrategist)} sub={`${data.total ? Math.round((data.withStrategist / data.total) * 100) : 0}% of ${money(data.total)} ${CHANNEL_NOTE[period.channel]}`} />
             <Stat label="From ad-name pods" value={money(data.byPod)} sub={`ClickUp Strategist field: ${money(data.byClickUp)}`} />
             <Stat label={`Winners (${money(data.winnerSpend)}+)`} value={`${winners}`} sub={`${supers} super winners (${money(data.superWinnerSpend)}+) · ${data.strategists.length} strategists`} accent />
             <Stat label="No strategist" value={money(data.noStrategist.spend)} sub={`${data.noStrategist.ads} ads with no pod and no ClickUp Strategist`} warn={data.noStrategist.spend > 0} />
@@ -67,6 +73,13 @@ export default function Strategists() {
           {rows.length > 0 && !q && <Podium key={`${period.month}-${period.range?.from ?? ''}-${scope}`} rows={rows.slice(0, 3)} winnerSpend={data.winnerSpend} superWinnerSpend={data.superWinnerSpend} />}
 
           <section className="controls cap-controls">
+            <div className="seg" role="tablist" aria-label="Channel">
+              {(['meta', 'google', 'all'] as const).map(c => (
+                <button key={c} role="tab" aria-selected={period.channel === c} className={period.channel === c ? 'on' : ''} onClick={() => setPeriod(p => ({ ...p, channel: c }))}>
+                  {c === 'meta' ? 'Meta' : c === 'google' ? 'Google' : 'Meta + Google'}
+                </button>
+              ))}
+            </div>
             <div className="seg" role="tablist" aria-label="Internal or agency">
               {(['all', 'internal', 'agency'] as const).map(k => (
                 <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>
@@ -98,7 +111,7 @@ export default function Strategists() {
           )}
           <p className="cap-foot">
             A pod in the ad name wins; a shared pod (Pod26 = Liran / Farwa) is its own row with the pod&apos;s full total. Ads with no pod use the ClickUp Strategist field (for agency briefs, the
-            original agency task&apos;s). Every ad counts, with or without a brief ID or an editor. Winner = a brief whose ads (every hook, version and copy, Meta + Google) add up to
+            original agency task&apos;s). Every ad counts, with or without a brief ID or an editor. Winner = a brief whose ads (every hook, version, copy and resize; {CHANNEL_LABEL[period.channel]}) add up to
             {money(data.winnerSpend)}+ in the period; super winner = {money(data.superWinnerSpend)}+. Ads with no brief ID count by ad name. A pod in the ad name only
             counts on that pod&apos;s own team&apos;s tasks: resizes and other teams&apos; briefs go to the original brief&apos;s ClickUp Strategist.
             {' '}Checks: {data.checks.sourcesAddUp && data.checks.rowsAddUp && data.checks.adsOff === 0

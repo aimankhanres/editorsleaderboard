@@ -94,6 +94,15 @@ Details:
   non-resize spend, computed per period). Resizes and tasks in another team's list go to the original brief's ClickUp
   Strategist (resize: via `_r<ID>`); if that brief has no Strategist, the pod keeps it.
 
+## Strategists page fixes (Farwa, Dec 1 2026)
+
+- Meta only by default, with a Meta / Google / Meta + Google switch (Google = video campaign types only).
+- Brief rows and winners use one brief per brief: an ad name with "r(OO|AOG|CIN)-NNNN" counts toward that original
+  brief, a resize task ("…_rCIN-102186…") toward its original, and a number-only key ("#102186", "#665-W9") joins the
+  real brief of the same ClickUp task. Credit (who gets the spend) is unchanged.
+- Pods: 115 = Arthur Dantas, 116 = Rhed Perez (matched to ClickUp by name). Karen Hardwick is not a strategist (her
+  ClickUp Strategist entries are ignored; Pod 998 removed, like Pod 999 Auto Bot).
+
 ## Team boards follow the task's ClickUp list (Nov 30 2026)
 
 - `lib/teams.ts teamForCredit`: a task counts on the team whose ClickUp list it is in. Someone on an internal team who did
