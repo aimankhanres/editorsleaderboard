@@ -460,8 +460,8 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
                     <ul className="winner-list">
                       {e.winners.map(w => (
                         <li key={w.adId}>
-                          <span className="w-spend">{money(w.spend)}{w.spend >= superWinnerSpend && <span className="super-tag">Super</span>}</span>
-                          <span className="w-name">{w.adName}</span>
+                          <span className="w-spend">{money(w.spend)}</span>
+                          <span className="w-name">{w.spend >= superWinnerSpend && <span className="super-tag lead">Super</span>}{w.adName}</span>
                           <span className="w-meta">{w.taskUrl ? <a className="mono" href={w.taskUrl} target="_blank" rel="noreferrer">{w.briefId}</a> : <span className="mono">{w.briefId}</span>}</span>
                         </li>
                       ))}

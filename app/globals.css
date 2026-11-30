@@ -644,3 +644,4 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 .ads-table td.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-table th:nth-child(1) { width: 58%; } .ads-table th:nth-child(2) { width: 12%; } .ads-table th:nth-child(3) { width: 15%; }
 .bs-h .btn-ghost { margin-left: auto; }
+.super-tag.lead { margin: 0 8px 0 0; }
