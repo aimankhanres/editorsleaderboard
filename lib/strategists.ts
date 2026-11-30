@@ -1,6 +1,6 @@
 /**
  * Pod vs original brief (Aiman / Farwa, Nov 30 2026): the pod in the ad name wins only on its own team's tasks. Each
- * pod's team is worked out from the data (the team board where most of the pod's non-resize spend comes from). For a
+ * pod's team is worked out from the data (the team group, e.g. Internal / Iterations, where most of the pod's non-resize spend comes from). For a
  * resize task, or a task in another team's ClickUp list (e.g. a 16x9 version of Oliver's Internal brief named
  * "…Pod26…"), the ORIGINAL brief's ClickUp Strategist gets the credit; if that brief has no Strategist, the pod keeps it.
  *
@@ -20,7 +20,8 @@ import { viewChannels, type ChannelView } from './channels';
 import { PEOPLE, PERSON_BY_EMAIL, PODS, podOf, type Strategist } from './pods';
 import type { EditorRef, WinnerAd } from './types';
 import { creativeKey, winnerTotals } from './winners';
-import { boardOf } from './teams';
+import { TEAMS, boardOf } from './teams';
+const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
@@ -141,9 +142,11 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
       : info?.strategists ?? [];
     return [...new Map(raw.map(fromClickUp).map(s => [s.key, s])).values()];
   };
+  // The team GROUP a brief's task sits in (Internal / Iterations / Variations / Resizing / Agency): SKUs don't matter
   const boardOfBrief = (id: string | null) => {
     const info = id ? briefs.get(id) : undefined;
-    return info ? boardOf({ listId: info.listId ?? null, workspace: info.workspace, product: info.product, name: info.taskName }) : null;
+    const b = info ? boardOf({ listId: info.listId ?? null, workspace: info.workspace, product: info.product, name: info.taskName }) : null;
+    return b ? GROUP_OF_BOARD.get(b) ?? null : null;
   };
   const isResize = (id: string | null) => !!(id && originalOf(briefs.get(id)?.taskName));
   // Each pod's own team: the board with most of the pod's spend, resizes left out
@@ -191,7 +194,9 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
         const board = boardOfBrief(id), home = podHome.get(pod!);
         const away = !!id && (isResize(id) || (!!board && !!home && board !== home));
         const strats = away ? clickupWho(id!) : [];
-        if (strats.length) { byClickUp += amount; credit(joint(strats), amount, ad, id, 'clickup', pod); }
+        // The original brief's Strategist is (one of) the pod's own people: their own brief, keep it as pod spend
+        const own = strats.some(st => people.some(pp => fromPod(pp).key === st.key));
+        if (strats.length && !own) { byClickUp += amount; credit(joint(strats), amount, ad, id, 'clickup', pod); }
         else { byPod += amount; credit(who, amount, ad, id, 'pod', pod); }
       }
       check();
