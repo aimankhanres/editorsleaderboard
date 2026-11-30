@@ -11,10 +11,6 @@ import { addDays, nextMonth, todayIn } from './dates';
 import { DIRECT_REPORTS, HAS_MANAGER, TEAMS, boardOf, memberKey, tierOf, type Tier } from './teams';
 import { ensureTaskTables, kvGet } from './store';
 
-/** "Own editing" target for Seniors and Leads, edits a week (Farwa, Nov 30 2026: Seniors 4, Leads 2) */
-const SENIOR_OWN_PER_WEEK = 4;
-const LEAD_OWN_PER_WEEK = 2;
-
 const TZ = process.env.CAPACITY_TIMEZONE ?? 'Asia/Karachi';
 export const BONUS_RULES = {
   close: [{ atLeast: 1, pays: 1 }, { atLeast: 0.9, pays: 0.75 }, { atLeast: 0.8, pays: 0.5 }],
@@ -148,7 +144,7 @@ export async function buildBonus(monthParam?: string | null): Promise<BonusPaylo
       ];
     } else if (tier === 'senior') {
       max = 40;
-      const o = ownEditing(p.id, SENIOR_OWN_PER_WEEK);
+      const o = ownEditing(p.id, 2);
       // The Senior's pod: their direct reports (org chart); with none listed, the unassigned Base Editors on their team(s)
       const direct = DIRECT_REPORTS.get(key);
       const podKeys = direct?.size ? direct : new Set(TEAMS.filter(t => p.teamIds.includes(t.id)).flatMap(t => t.members)
@@ -157,18 +153,18 @@ export async function buildBonus(monthParam?: string | null): Promise<BonusPaylo
       const reviewed = tasks.filter(t => t.editor_ids.some(e => podIds.has(e)) && !t.editor_ids.includes(String(p.id))).map(t => m.get(t.task_id)!);
       const podQ = rate(reviewed, qualityOk), revT = rate(reviewed, reviewOnTime(BONUS_RULES.reviewHours));
       lines = [
-        { id: 'own', label: 'Own editing', weight: 10, earned: 10 * o.frac, value: `${o.perWeek.toFixed(1)} edits / week${o.qual ? ` · ${pct(o.qual.r)} quality` : ''}`, target: `${SENIOR_OWN_PER_WEEK}+ / week, on time, within 2 rounds`, basis: `${o.n} edits` },
+        { id: 'own', label: 'Own editing', weight: 10, earned: 10 * o.frac, value: `${o.perWeek.toFixed(1)} edits / week${o.qual ? ` · ${pct(o.qual.r)} quality` : ''}`, target: '2+ / week, on time, within 2 rounds', basis: `${o.n} edits` },
         { ...rateLine('pod_quality', 'Pod quality', 10, podQ, `pod edits (${podKeys.size} editors, ${direct?.size ? 'direct reports' : 'unassigned on team'})`), value: podQ ? `${pct(podQ.r)} within ${BONUS_RULES.maxRevisions} rounds` : 'no pod edits' },
         { ...rateLine('review_turnaround', 'Review turnaround', 10, revT, 'pod edits'), value: revT ? `${pct(revT.r)} reviewed within ${BONUS_RULES.reviewHours}h` : 'no review times yet' },
         manualLine('blockers', 'Fixing editing blockers'),
       ];
     } else {
       max = 50;
-      const o = ownEditing(p.id, LEAD_OWN_PER_WEEK);
+      const o = ownEditing(p.id, 1);
       const teamTasks = tasks.filter(t => { const b = board(t); return b != null && p.teamIds.includes(b); }).map(t => m.get(t.task_id)!);
       const skuQ = rate(teamTasks, qualityOk), backlog = rate(teamTasks, reviewOnTime(BONUS_RULES.backlogHours));
       lines = [
-        { id: 'own', label: 'Own editing', weight: 10, earned: 10 * o.frac, value: `${o.perWeek.toFixed(1)} edits / week`, target: `${LEAD_OWN_PER_WEEK}+ / week, on time, within 2 rounds`, basis: `${o.n} edits` },
+        { id: 'own', label: 'Own editing', weight: 10, earned: 10 * o.frac, value: `${o.perWeek.toFixed(1)} edits / week`, target: '1+ / week, on time, within 2 rounds', basis: `${o.n} edits` },
         { ...rateLine('sku_quality', 'SKU editing quality', 10, skuQ, 'team edits'), value: skuQ ? `${pct(skuQ.r)} within ${BONUS_RULES.maxRevisions} rounds` : 'no team edits' },
         { id: 'senior_perf', label: 'Senior Editor performance', weight: 10, earned: 0, value: '', target: 'Seniors at 100% of their scorecard' },
         { ...rateLine('backlog', 'Review and backlog health', 10, backlog, 'team edits'), value: backlog ? `${pct(backlog.r)} waited under ${BONUS_RULES.backlogHours}h for review` : 'no review times yet' },
