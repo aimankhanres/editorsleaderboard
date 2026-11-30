@@ -48,7 +48,7 @@ export default function Strategists() {
         <div>
           <div className="crumb">Attribution</div>
           <h1>Strategists</h1>
-          <p className="sub">The <strong>pod in the ad name</strong> decides the strategist (a shared pod is one joint row); ads with no pod fall back to the ClickUp <strong>Strategist</strong> field</p>
+          <p className="sub">The <strong>pod in the ad name</strong> decides the strategist on that pod&apos;s own team&apos;s briefs (a shared pod is one joint row). Resizes and other teams&apos; briefs go to the <strong>original brief&apos;s</strong> ClickUp Strategist; ads with no pod use the ClickUp Strategist field.</p>
         </div>
       </header>
       <PeriodBar value={period} months={data?.months ?? [period.month]} onChange={setPeriod} min={data?.dataFrom} max={data?.dataTo} />
