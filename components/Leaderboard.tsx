@@ -28,6 +28,9 @@ const scopeOf = (t: TeamBoard): Scope => (t.group === 'Agency' ? 'agency' : 'int
 const inScope = (t: TeamBoard, s: Scope) => s === 'all' || scopeOf(t) === s;
 
 /** Every team in a scope as one board: each person once, their parts on each team added up */
+const HIDDEN_GROUPS = ['Resizing'];
+const skuLabel = (name: string) => name.replace(/\s+(Internal|Variations|Agency)$/, '').replace(/^Cin$/, 'Cinnamon');
+
 function mergeBoards(teams: TeamBoard[], id: string, name: string, dedupedSpend?: number): TeamBoard {
   const by = new Map<string, EditorRow>();
   const teamsOf = new Map<string, string[]>();
@@ -40,6 +43,7 @@ function mergeBoards(teams: TeamBoard[], id: string, name: string, dedupedSpend?
     const winners = new Map([...p.winners, ...e.winners].map(w => [w.adId, w]));
     by.set(e.key, { ...p, spend: p.spend + e.spend, ads: p.ads + e.ads, videos: (p.videos ?? 0) + (e.videos ?? 0),
       statics: (p.statics ?? 0) + (e.statics ?? 0), minutes: (p.minutes ?? 0) + (e.minutes ?? 0), inClickUp: p.inClickUp || e.inClickUp,
+      guestFrom: p.guestFrom && e.guestFrom ? p.guestFrom : undefined, role: p.guestFrom ? e.role : p.role, tier: p.guestFrom ? e.tier : p.tier,
       briefs: [...briefs.values()].sort((a, b) => b.spend - a.spend), winners: [...winners.values()].sort((a, b) => b.spend - a.spend) });
   }
   // On a combined board, the role line names the person's team(s)
@@ -105,7 +109,9 @@ export default function Leaderboard() {
     setViewState(readHash());
   }, []);
 
-  const teams = data?.teams ?? [];
+  // Resizing is hidden on this screen for now (Aiman, Nov 30 2026); its people still show on other teams for tasks
+  // from those teams' ClickUp lists, and the All / Internal totals leave out spend that only landed on Resizing
+  const teams = useMemo(() => (data?.teams ?? []).filter(t => !HIDDEN_GROUPS.includes(t.group ?? '')), [data]);
   const isScope = (v: string | null): v is Scope => v === 'all' || v === 'internal' || v === 'agency';
   const isGroup = (v: string | null) => !!v && v.startsWith('g:') && teams.some(t => `g:${t.group}` === v);
   const current: View = view && (view === 'review' || isScope(view) || isGroup(view) || teams.some(t => t.id === view)) ? view : 'all';
@@ -126,7 +132,11 @@ export default function Leaderboard() {
   const unassignedBoard: TeamBoard = { id: 'unassigned', name: 'Not on a team', group: '', spend: 0, winners: 0, editors: unassigned };
   const team = picked ?? (!data ? null
     : groupTeams.length ? mergeBoards(groupTeams, current, `${groupTeams[0].group} teams`, data.scopeSpend?.[groupTeams[0].group ?? ''])
-    : isScope(current) ? mergeBoards(scope === 'all' ? [...scopeTeams, unassignedBoard] : scopeTeams, current, scopeName, data.scopeSpend?.[scope]) : null);
+    : isScope(current) ? mergeBoards(scope === 'all' ? [...scopeTeams, unassignedBoard] : scopeTeams, current, scopeName,
+      data.scopeSpend?.[scope === 'agency' ? 'agency' : `${scope}-x`] ?? data.scopeSpend?.[scope]) : null);
+  // SKU buttons inside a group with several teams (Internal: Oregano / Garlic / Cinnamon)
+  const skuGroup = picked && picked.group !== 'Agency' && teams.filter(t => t.group === picked.group).length > 1 ? picked.group : groupTeams[0]?.group;
+  const skuTeams = skuGroup && skuGroup !== 'Agency' ? teams.filter(t => t.group === skuGroup) : [];
   // Buttons under All / Internal / Agency: groups of teams (a group with one team opens that team); Agency lists its teams
   const chips: { id: string; label: string }[] = (() => {
     if (scope === 'agency') return scopeTeams.map(t => ({ id: t.id, label: t.name }));
@@ -190,8 +200,17 @@ export default function Leaderboard() {
           <button role="tab" aria-selected={isScope(current)} className={isScope(current) ? 'on' : ''} onClick={() => setView(scope)}>
             {scopeName} <span className="count">{new Set([...scopeTeams.flatMap(t => t.editors.map(e => e.key)), ...(scope === 'all' ? unassigned.map(e => e.key) : [])]).size}</span>
           </button>
-          {chips.map(c => (
-            <button key={c.id} role="tab" aria-selected={current === c.id} className={current === c.id ? 'on' : ''} onClick={() => setView(c.id)}>{c.label}</button>
+          {chips.map(c => {
+            const on = current === c.id || (c.id === `g:${skuGroup}` && skuTeams.length > 1);
+            return <button key={c.id} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => setView(c.id)}>{c.label}</button>;
+          })}
+        </nav>
+      )}
+      {current !== 'review' && skuTeams.length > 1 && (
+        <nav className="teams sku-chips" role="tablist" aria-label="SKU">
+          <button role="tab" aria-selected={isGroup(current)} className={isGroup(current) ? 'on' : ''} onClick={() => setView(`g:${skuGroup}`)}>All SKUs</button>
+          {skuTeams.map(t => (
+            <button key={t.id} role="tab" aria-selected={current === t.id} className={current === t.id ? 'on' : ''} onClick={() => setView(t.id)}>{skuLabel(t.name)}</button>
           ))}
         </nav>
       )}
@@ -203,7 +222,7 @@ export default function Leaderboard() {
       <div className={stale ? 'loading' : ''}>
         {data && team && (
           <TeamView key={`${team.id}-${data.month}-${data.channel}-${data.range?.from ?? ''}-${data.range?.to ?? ''}`}
-            team={team} total={data.total} label={label} custom={data.range != null} combined={isScope(current) || isGroup(current)} winnerSpend={data.winnerSpend} />
+            team={team} total={data.total} label={label} custom={data.range != null} combined={isScope(current) || isGroup(current)} winnerSpend={data.winnerSpend} superWinnerSpend={data.superWinnerSpend ?? 75000} />
         )}
         {data && current === 'review' && <ReviewView data={data} label={label} unassigned={unassigned} />}
       </div>
@@ -211,8 +230,8 @@ export default function Leaderboard() {
   );
 }
 
-function TeamView({ team, total, label, custom, combined, winnerSpend }: {
-  team: TeamBoard; total: number; label: string; custom: boolean; combined: boolean; winnerSpend: number;
+function TeamView({ team, total, label, custom, combined, winnerSpend, superWinnerSpend }: {
+  team: TeamBoard; total: number; label: string; custom: boolean; combined: boolean; winnerSpend: number; superWinnerSpend: number;
 }) {
   const moves = !custom && !combined; // rank changes are kept per team only
   const when = custom ? 'in this period' : 'this month';
@@ -227,14 +246,16 @@ function TeamView({ team, total, label, custom, combined, winnerSpend }: {
   const sorted = sort === 'spend' ? withSpend
     : [...withSpend].sort((a, b) => b.winners.length - a.winners.length || b.spend - a.spend);
   const threshold = winnerSpend >= 1000 && winnerSpend % 1000 === 0 ? `$${winnerSpend / 1000}K` : money(winnerSpend);
+  const superT = superWinnerSpend >= 1000 && superWinnerSpend % 1000 === 0 ? `$${superWinnerSpend / 1000}K` : money(superWinnerSpend);
+  const supers = new Set(withSpend.flatMap(e => e.winners.filter(w => w.spend >= superWinnerSpend).map(w => w.adId))).size;
 
   return (
     <>
       <section className="stats">
         <Stat label={combined ? `${team.name}: spend` : `${team.name} team spend`} value={money(team.spend)}
           sub={total ? `${((team.spend / total) * 100).toFixed(1)}% of all ad spend${combined ? ' · each dollar counted once' : ''}` : undefined} />
-        <Stat label={`Winner ads (${threshold}+)`} value={String(team.winners)} highlight
-          sub={team.winners ? `from ${editorsWithWinners} editor${editorsWithWinners === 1 ? '' : 's'}` : `none ${when} yet`} />
+        <Stat label={`Winners (${threshold}+)`} value={String(team.winners)} highlight
+          sub={team.winners ? `${supers} super (${superT}+) · from ${editorsWithWinners} editor${editorsWithWinners === 1 ? '' : 's'}` : `none ${when} yet`} />
         <Stat label="Editors with spend" value={`${withSpend.length} of ${team.editors.length}`}
           sub={idle.length ? `${idle.length} with no spend ${when}` : 'Everyone has spend'} />
         <Stat label="Top editor" value={withSpend[0]?.name ?? '—'} sub={withSpend[0] ? money(withSpend[0].spend) : undefined} small />
@@ -255,7 +276,7 @@ function TeamView({ team, total, label, custom, combined, winnerSpend }: {
               <input className="search" type="search" placeholder="Search editor or role" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search editors" />
             </div>
           </div>
-          <Rows editors={sorted.filter(match)} top={withSpend[0]?.spend ?? 0} moves={moves && sort === 'spend'} threshold={threshold} team={combined ? undefined : team.name} />
+          <Rows editors={sorted.filter(match)} top={withSpend[0]?.spend ?? 0} moves={moves && sort === 'spend'} threshold={threshold} superWinnerSpend={superWinnerSpend} superT={superT} team={combined ? undefined : team.name} />
           {q && !withSpend.some(match) && <div className="empty small">Nobody with spend matches “{query}”.</div>}
         </section>
       )}
@@ -316,9 +337,9 @@ function Trophy({ size = 14 }: { size?: number }) {
   );
 }
 
-function WinnerBadge({ n, threshold }: { n: number; threshold: string }) {
-  if (!n) return <span className="winners none" title={`No ads with ${threshold}+ spend`}>0</span>;
-  return <span className="winners" title={`${n} ad${n === 1 ? '' : 's'} with ${threshold}+ spend`}><Trophy size={13} />{n}</span>;
+function WinnerBadge({ n, threshold, supers = 0 }: { n: number; threshold: string; supers?: number }) {
+  if (!n) return <span className="winners none" title={`No creatives with ${threshold}+ spend`}>0</span>;
+  return <span className="winners" title={`${n} winner${n === 1 ? '' : 's'} (${threshold}+)${supers ? `, ${supers} super` : ''}`}><Trophy size={13} />{n}{supers > 0 && <span className="super-n">🔥{supers}</span>}</span>;
 }
 
 function Avatar({ name, src, size = 40, tier }: { name: string; src: string | null; size?: number; tier?: EditorRow['tier'] }) {
@@ -332,10 +353,11 @@ function Avatar({ name, src, size = 40, tier }: { name: string; src: string | nu
 const TIER_LABEL = { lead: 'Lead', senior: 'Senior', editor: 'Editor' } as const;
 /** Tier badge + the org-chart role, plus the other teams for people on several boards */
 function RoleLine({ e, team }: { e: EditorRow; team?: string }) {
-  const others = (e.boards ?? []).filter(b => b.name !== team);
+  const others = (e.boards ?? []).filter(b => b.name !== team && b.name !== e.guestFrom);
   return (
     <span className="role">
       {e.tier && <span className={`tier-badge ${e.tier}`}>{TIER_LABEL[e.tier]}</span>}
+      {e.guestFrom && <span className="guest-chip" title={`Listed on ${e.guestFrom}; shown here for tasks from this team's ClickUp list`}>From {e.guestFrom}</span>}
       {others.length > 0 && <span className="board-chip" title="Works on several boards: this row shows only spend from this team's ClickUp board">+{others.map(b => b.name).join(', ')}</span>}
       {e.inClickUp === false ? 'Not in Resilia ClickUp · agency workspace' : e.role}
     </span>
@@ -372,7 +394,7 @@ function Podium({ editors, moves }: { editors: EditorRow[]; moves: boolean }) {
   );
 }
 
-function Rows({ editors, top, moves, threshold, team }: { editors: EditorRow[]; top: number; moves: boolean; threshold: string; team?: string }) {
+function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }: { editors: EditorRow[]; top: number; moves: boolean; threshold: string; superWinnerSpend: number; superT: string; team?: string }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!editors.length) return null;
   return (
@@ -400,7 +422,7 @@ function Rows({ editors, top, moves, threshold, team }: { editors: EditorRow[]; 
                 <Avatar name={e.name} src={e.avatar} size={34} tier={e.tier} />
                 <span className="who"><span className="name">{e.name}</span><RoleLine e={e} team={team} /></span>
               </span>
-              <span className="c-win"><WinnerBadge n={e.winners.length} threshold={threshold} /></span>
+              <span className="c-win"><WinnerBadge n={e.winners.length} threshold={threshold} supers={e.winners.filter(w => w.spend >= superWinnerSpend).length} /></span>
               <span className="c-num c-opt">{e.briefs.length}</span>
               <span className="c-num c-opt">{e.ads}</span>
               <span className="c-num">{e.videos ?? '—'}</span>
@@ -433,12 +455,12 @@ function Rows({ editors, top, moves, threshold, team }: { editors: EditorRow[]; 
                   </div>
                 )}
                 <div className="detail-block">
-                  <h4><Trophy size={14} /> Winner ads ({threshold}+)</h4>
+                  <h4><Trophy size={14} /> Winners ({threshold}+, all copies of an ad added together · super {superT}+)</h4>
                   {e.winners.length ? (
                     <ul className="winner-list">
                       {e.winners.map(w => (
                         <li key={w.adId}>
-                          <span className="w-spend">{money(w.spend)}</span>
+                          <span className="w-spend">{money(w.spend)}{w.spend >= superWinnerSpend && <span className="super-tag">Super</span>}</span>
                           <span className="w-name">{w.adName}</span>
                           <span className="w-meta">{w.taskUrl ? <a className="mono" href={w.taskUrl} target="_blank" rel="noreferrer">{w.briefId}</a> : <span className="mono">{w.briefId}</span>}</span>
                         </li>

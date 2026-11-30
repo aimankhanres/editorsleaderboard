@@ -4,7 +4,8 @@ const CAPACITY_TZ = process.env.CAPACITY_TIMEZONE ?? 'Asia/Karachi'; // same as 
 import type {
   AdAgg, BriefInfo, EditorBrief, EditorRef, EditorRow, LeaderboardPayload, ReviewItem, RosterEntry, TeamBoard, WinnerAd,
 } from './types';
-import { TEAMS, TEAMS_OF, boardOf, countsOnTeam, memberKey, tierOf, type Team } from './teams';
+import { TEAMS, TEAMS_OF, boardOf, countsOnTeam, isGuest, memberKey, teamForCredit, tierOf, type Team } from './teams';
+import { creativeKey } from './winners';
 import { snapPrefix, viewChannels, type ChannelView } from './channels';
 import { isBareNumber, isInternalKey, isOtherWorkspaceBrief } from './briefs';
 
@@ -28,9 +29,8 @@ const TEAM_GROUP = new Map(TEAMS.map(t => [t.id, t.group]));
 /** The scope a credit lands in: the team board it shows on for that person (lib/teams countsOnTeam), or null when the
  * person isn't on any team list */
 function scopeOfCredit(key: string, board: string | null): string[] {
-  const teams = TEAMS_OF.get(key);
-  if (!teams?.length) return [];
-  const team = board && teams.includes(board) ? board : teams[0];
+  const team = teamForCredit(key, board);
+  if (!team) return [];
   const group = TEAM_GROUP.get(team) ?? '';
   return [group === 'Agency' ? 'agency' : 'internal', group];
 }
@@ -53,10 +53,14 @@ export function allocate(
 ): Allocation {
   const acc = new Map<string, Acc>();
   const review: ReviewItem[] = [];
+  // Winners are creatives, not ad copies: every copy with the same ad name (Meta + Google, any ad set) added together
+  const creative = new Map<string, number>();
+  for (const ad of ads) { const k = creativeKey(ad.adName); creative.set(k, (creative.get(k) ?? 0) + ad.spend); }
   let total = 0;
   let attributed = 0;
   const scopeSpend: ScopeSpend = { internal: 0, agency: 0 };
   let overlap = 0;
+  let resizingOnly = 0;
 
   // Ad-name cross-check: only the editors on the team lists (lib/teams.ts). First name, plus a nickname
   // written in brackets, e.g. "Lucylen (Lucy) Pagado" matches "Lucylen" and "Lucy".
@@ -88,9 +92,12 @@ export function allocate(
       }
       a.spend += each;
       a.ads.add(ad.adId);
-      // Winner = a single ad whose own spend reached the threshold; counts for every editor credited on it
-      if (ad.spend >= winnerSpend && !a.winners.has(ad.adId)) {
-        a.winners.set(ad.adId, { adId: ad.adId, adName: ad.adName, spend: round2(ad.spend), briefId: info.briefId, taskUrl: info.taskUrl });
+      // Winner = a creative (all copies of the same ad name) whose spend reached the threshold; counts for every
+      // editor credited on any of its copies
+      const ck = creativeKey(ad.adName), cSpend = creative.get(ck) ?? ad.spend;
+      if (cSpend >= winnerSpend && !a.winners.has(ck)) {
+        a.winners.set(ck, { adId: `c:${ck}`, adName: ad.adName, spend: round2(cSpend), briefId: info.briefId, taskUrl: info.taskUrl,
+          board: boardOf({ listId: info.listId ?? null, workspace: info.workspace, product: info.product, name: info.taskName }) });
       }
       const b = a.briefs.get(info.briefId) ?? { info, spend: 0, ads: new Set<string>() };
       b.spend += each;
@@ -120,6 +127,11 @@ export function allocate(
       const scopes = new Set<string>();
       const countScopes = () => {
         for (const sc of scopes) scopeSpend[sc] = (scopeSpend[sc] ?? 0) + share;
+        // Without Resizing (the Editors screen hides it for now): a dollar that landed only on Resizing drops out
+        if ([...scopes].some(sc => sc === 'Resizing')) {
+          if (![...scopes].some(sc => sc !== 'Resizing' && sc !== 'internal')) resizingOnly += share;
+        }
+        if ([...scopes].some(sc => sc === 'Iterations' || sc === 'Internal' || sc === 'Variations')) scopeSpend['internal-x'] = (scopeSpend['internal-x'] ?? 0) + share;
       };
       const resizeOk = !!info && info.status === 'ok' && info.editors.length > 0;
       // Agency (6-digit) briefs: the original agency editor is credited too, on the agency board. The resize editor
@@ -199,7 +211,8 @@ export function allocate(
   return { total: round2(total), attributed: round2(attributed), editors, review: review.map(r => ({ ...r, spend: round2(r.spend) })),
     // All = every credited dollar (people not on a team list too); Internal / Agency = only people on those teams
     overlap: round2(overlap),
-    scopeSpend: { ...Object.fromEntries(Object.entries(scopeSpend).map(([k, v]) => [k, round2(v)])), all: round2(attributed) } };
+    scopeSpend: { ...Object.fromEntries(Object.entries(scopeSpend).map(([k, v]) => [k, round2(v)])), all: round2(attributed),
+      'all-x': round2(attributed - resizingOnly), 'internal-x': round2(scopeSpend['internal-x'] ?? 0) } };
 }
 
 export function rank(editors: Allocation['editors'], prev: Map<string, number>): EditorRow[] {
@@ -219,33 +232,48 @@ export function buildTeams(editors: Allocation['editors'], prevSpend: Map<string
   assets: AssetCount[] = []): TeamBoard[] {
   const byKey = new Map(editors.map(e => [e.key, e]));
   const teamName = new Map(TEAMS.map(t => [t.id, t.name]));
-  // A person on several teams: each team board shows only the spend from briefs on that team's ClickUp board
-  // (unplaced briefs count on their home team), and the row lists the split across their teams.
+  // Each team board shows only the spend from tasks that count on that team (lib/teams teamForCredit: the team whose
+  // ClickUp list the task is in); a person's row lists the split when their spend lands on more than one team.
   const part = (key: string, teamId: string) => {
     const e = byKey.get(key);
     if (!e) return { spend: 0, ads: 0, briefs: [], winners: [] };
-    if ((TEAMS_OF.get(key) ?? []).length <= 1) return { spend: e.spend, ads: e.ads, briefs: e.briefs, winners: e.winners };
     const briefs = e.briefs.filter(b => countsOnTeam(key, teamId, b.board ?? null));
-    const ids = new Set(briefs.map(b => b.briefId));
     return {
       spend: round2(briefs.reduce((a, b) => a + b.spend, 0)), ads: briefs.reduce((a, b) => a + b.ads, 0), briefs,
-      winners: e.winners.filter(w => w.briefId.split(', ').some(id => ids.has(id))),
+      winners: e.winners.filter(w => countsOnTeam(key, teamId, w.board ?? null)),
     };
   };
   const assetsOf = (key: string, teamId: string) => assets.filter(a => a.key === key && countsOnTeam(key, teamId, a.board))
     .reduce((acc, a) => ({ videos: acc.videos + a.videos, statics: acc.statics + a.statics, minutes: acc.minutes + a.minutes }), { videos: 0, statics: 0, minutes: 0 });
+  // Every team a person's work lands on: their own teams plus internal boards they did tasks for
+  const landsOn = (key: string) => {
+    const e = byKey.get(key);
+    const ts = new Set<string>(TEAMS_OF.get(key) ?? []);
+    for (const b of e?.briefs ?? []) { const t = teamForCredit(key, b.board ?? null); if (t) ts.add(t); }
+    return TEAMS.map(t => t.id).filter(id => ts.has(id));
+  };
+  const memberOf = new Map<string, { name: string; role: string; id: number | null }>();
+  for (const t of TEAMS) for (const m of t.members) if (!memberOf.has(memberKey(m))) memberOf.set(memberKey(m), { name: m.name, role: m.role, id: m.id });
+  const homeName = (key: string) => teamName.get(TEAMS_OF.get(key)?.[0] ?? '') ?? '';
   return teams.map(team => {
-    const rows = team.members.map(m => {
-      const key = memberKey(m);
+    const memberKeys = new Set(team.members.map(m => memberKey(m)));
+    // Guests: people listed on another internal team with tasks from this team's ClickUp list
+    const guests = [...memberOf.entries()].filter(([key]) => !memberKeys.has(key) && isGuest(key, team.id)
+      && (byKey.get(key)?.briefs ?? []).some(b => teamForCredit(key, b.board ?? null) === team.id))
+      .map(([key, m]) => ({ ...m, key, guest: true }));
+    const people = [...team.members.map(m => ({ ...m, key: memberKey(m), guest: false })), ...guests];
+    const rows = people.map(m => {
+      const key = m.key;
       const e = byKey.get(key);
       const p = part(key, team.id);
-      const multi = TEAMS_OF.get(key) ?? [];
+      const multi = landsOn(key);
       return {
         key, name: m.name, role: m.role, tier: tierOf(m.role), avatar: e?.avatar ?? null, active: true, inClickUp: m.id != null,
         spend: p.spend, ads: p.ads, briefs: p.briefs, winners: p.winners, share: 0, ...assetsOf(key, team.id),
         boards: multi.length > 1 ? multi.map(t => ({ team: t, name: teamName.get(t) ?? t, ...(({ spend, ads }) => ({ spend, ads }))(part(key, t)) })) : undefined,
+        guestFrom: m.guest ? homeName(key) : undefined,
       };
-    });
+    }).filter(r => !r.guestFrom || r.spend > 0);
     rows.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
     const spend = rows.reduce((s, r) => s + r.spend, 0);
     const prevOrder = team.members
@@ -308,6 +336,7 @@ export async function buildLeaderboard(month: string, view: ChannelView = 'meta'
     lastSync: last,
     splitMode: cfg.splitMode,
     winnerSpend: cfg.winnerSpend,
+    superWinnerSpend: cfg.superWinnerSpend,
     demo: false,
   };
 }

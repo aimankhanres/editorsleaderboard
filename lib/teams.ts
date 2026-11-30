@@ -368,16 +368,33 @@ export const TEAMS_OF: Map<string, string[]> = (() => {
   return m;
 })();
 
+/** Internal team boards (everything except the Agency teams) */
+const INTERNAL_BOARDS = new Set(TEAMS.filter(t => t.group !== 'Agency').map(t => t.id));
+
 /**
- * Does a task on `board` count for this member on team `teamId`? People on one team: always. People on several
- * teams: on the team whose board the task came from; tasks from no board (or a board they're not on) count on their
- * home team (the first one).
+ * The team a task counts on for this person (Aiman, Nov 30 2026): a task counts on the team whose ClickUp list it
+ * sits in. Someone on an internal team who did a task in another internal team's list (a Resizing editor on an
+ * Iterations task, a Variations editor on an Internal task) shows up on that team too, with just that work. Tasks
+ * from no team list, and agency-board work of internal people, stay on the person's home team (the first team they
+ * are listed on). Agency teams are unchanged: their people keep everything on their own team.
  */
+export function teamForCredit(key: string, board: string | null): string | null {
+  const teams = TEAMS_OF.get(key);
+  if (!teams?.length) return null;
+  if (board && teams.includes(board)) return board;
+  if (board && INTERNAL_BOARDS.has(board) && INTERNAL_BOARDS.has(teams[0])) return board;
+  return teams[0];
+}
+
+/** Does a task on `board` count for this person on team `teamId`? (see teamForCredit; people on no team: always) */
 export function countsOnTeam(key: string, teamId: string, board: string | null): boolean {
-  const teams = TEAMS_OF.get(key) ?? [teamId];
-  if (teams.length <= 1) return true;
-  if (board && teams.includes(board)) return board === teamId;
-  return teams[0] === teamId;
+  const team = teamForCredit(key, board);
+  return team == null || team === teamId;
+}
+
+/** Teams a person shows up on as a guest: internal boards they did tasks for without being listed there */
+export function isGuest(key: string, teamId: string): boolean {
+  return !(TEAMS_OF.get(key) ?? []).includes(teamId);
 }
 
 // ------------------------------------------------------------------ reporting lines (org chart, Direct Manager column)

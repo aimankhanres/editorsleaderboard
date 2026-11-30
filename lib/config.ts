@@ -16,7 +16,8 @@ export const cfg = {
   },
   splitMode: (process.env.SPLIT_MODE === 'joint' ? 'joint' : 'split') as 'split' | 'joint',
   /** An ad is a "winner" when its spend in the selected period reaches this (USD) */
-  winnerSpend: Number(process.env.WINNER_SPEND ?? 40000),
+  winnerSpend: Number(process.env.WINNER_SPEND ?? 30000),
+  superWinnerSpend: Number(process.env.SUPER_WINNER_SPEND ?? 75000),
   maxLookups: Number(process.env.MAX_CLICKUP_LOOKUPS_PER_RUN ?? 250),
   refreshHours: Number(process.env.EDITOR_REFRESH_HOURS ?? 6),
   timezone: process.env.REPORT_TIMEZONE ?? 'America/New_York',

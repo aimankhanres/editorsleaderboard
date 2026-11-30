@@ -630,3 +630,17 @@ button.cap-row:disabled { cursor: default; color: inherit; }
   .wk-label { font-size: 15px; }
   .stats-3 { grid-template-columns: 1fr; }
 }
+
+/* SKU buttons inside a team group (Internal / Variations: Oregano, Garlic, Cinnamon) */
+.teams.sku-chips { margin: -6px 0 14px; border-bottom: 0; gap: 6px; }
+.teams.sku-chips button { padding: 5px 12px; font-size: 14px; border: 1px solid var(--line); border-radius: 999px; margin: 0; }
+.teams.sku-chips button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* Super winners ($75K+) */
+.super-n { margin-left: 5px; font-size: 12px; }
+.super-tag { margin-left: 6px; font-size: 10.5px; font-weight: 750; letter-spacing: .02em; text-transform: uppercase; color: #fff; background: #e4572e; padding: 1px 6px; border-radius: 999px; vertical-align: 1px; }
+.guest-chip { font-size: 11.5px; font-weight: 650; color: var(--muted); background: var(--line); padding: 0 7px; border-radius: 999px; white-space: nowrap; margin-right: 6px; }
+.win-tag { margin-left: 6px; font-size: 10.5px; font-weight: 750; text-transform: uppercase; color: var(--win); background: var(--win-soft); border: 1px solid var(--win-line); padding: 0 6px; border-radius: 999px; vertical-align: 1px; }
+.ads-table { width: 100%; table-layout: fixed; }
+.ads-table td.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-table th:nth-child(1) { width: 58%; } .ads-table th:nth-child(2) { width: 12%; } .ads-table th:nth-child(3) { width: 15%; }
+.bs-h .btn-ghost { margin-left: auto; }

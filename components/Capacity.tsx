@@ -30,6 +30,8 @@ const dowOf = (ymd: string) => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 
 const spanDays = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5) + 1;
 type Range = { from: string; to: string };
 
+const skuLabel = (name: string) => name.replace(/\s+(Internal|Variations|Agency)$/, '').replace(/^Cin$/, 'Cinnamon');
+
 export default function Capacity() {
   const [week, setWeek] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
@@ -80,6 +82,9 @@ export default function Capacity() {
       if (g === 'Agency') return { id: 'agency', label: 'Agency' };
       return ts.length === 1 ? { id: ts[0].id, label: ts[0].name } : { id: `g:${g}`, label: g };
     });
+  // SKU buttons inside a group with several teams (Internal: Oregano / Garlic / Cinnamon)
+  const skuGroup = picked && picked.group !== 'Agency' && scopeTeams.filter(t => t.group === picked.group).length > 1 ? picked.group : groupTeams[0]?.group;
+  const skuTeams = skuGroup && skuGroup !== 'Agency' ? scopeTeams.filter(t => t.group === skuGroup) : [];
   const q = query.trim().toLowerCase();
   const teams = (data?.teams ?? [])
     .filter(inSel)
@@ -93,7 +98,14 @@ export default function Capacity() {
   const c = (() => {
     if (!data || group === 'all') return data?.company;
     const people = new Map<string, CapacityMember>();
-    for (const t of data.teams.filter(inSel)) for (const m of t.members) if (m.inClickUp && !people.has(m.key)) people.set(m.key, m);
+    for (const t of data.teams.filter(inSel)) for (const m of t.members) {
+      if (!m.inClickUp) continue;
+      const prev = people.get(m.key);
+      if (!prev) { people.set(m.key, m); continue; }
+      const target = Math.max(prev.target, m.target), expected = Math.max(prev.expected, m.expected), done = prev.done + m.done;
+      people.set(m.key, { ...prev, done, target, expected, remaining: Math.max(0, target - done), open: prev.open + m.open,
+        pace: prev.tier === 'lead' ? 'lead' : !target ? prev.pace : done >= target ? 'met' : done >= expected - 1 ? 'on' : 'behind' });
+    }
     const p = [...people.values()];
     const sum = (f: (x: CapacityMember) => number) => p.reduce((a, x) => a + f(x), 0);
     return { editors: p.length, done: sum(x => x.done), target: sum(x => x.target), expected: sum(x => x.expected),
@@ -103,7 +115,7 @@ export default function Capacity() {
   const view = (() => {
     const inView = (data?.teams ?? []).filter(inSel);
     const everyone = new Map<string, CapacityMember>();
-    for (const t of inView) for (const m of t.members) {
+    for (const t of inView) for (const m of t.members.filter(x => !x.guestFrom)) {
       const prev = everyone.get(m.key);
       if (!prev || (m.inClickUp && !prev.inClickUp)) everyone.set(m.key, m);
     }
@@ -159,8 +171,17 @@ export default function Capacity() {
             <button role="tab" aria-selected={!picked && !groupTeams.length} className={!picked && !groupTeams.length ? 'on' : ''} onClick={() => pickGroup(scope)}>
               {scope === 'all' ? 'All teams' : scope === 'internal' ? 'All internal teams' : 'All agency teams'}
             </button>
-            {chips.map(c => <button key={c.id} role="tab" aria-selected={group === c.id} className={group === c.id ? 'on' : ''} onClick={() => pickGroup(c.id)}>{c.label}</button>)}
+            {chips.map(c => {
+              const on = group === c.id || (c.id === `g:${skuGroup}` && skuTeams.length > 1);
+              return <button key={c.id} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => pickGroup(c.id)}>{c.label}</button>;
+            })}
           </nav>
+          {skuTeams.length > 1 && (
+            <nav className="teams sku-chips" role="tablist" aria-label="SKU">
+              <button role="tab" aria-selected={!picked} className={!picked ? 'on' : ''} onClick={() => pickGroup(`g:${skuGroup}`)}>All SKUs</button>
+              {skuTeams.map(t => <button key={t.id} role="tab" aria-selected={picked?.id === t.id} className={picked?.id === t.id ? 'on' : ''} onClick={() => pickGroup(t.id)}>{skuLabel(t.name)}</button>)}
+            </nav>
+          )}
 
           <section className="stats">
             <Stat label="Edits done" value={`${c.done}`} sub={`of ${c.target} capacity · ${pct(c.done, c.target)}%`} />
@@ -308,6 +329,7 @@ function MemberRow({ m, team, data, cols }: { m: CapacityMember; team: CapacityT
           <span className="who">
             <span className="name">{m.name}</span>
             <span className="role"><span className={`tier-badge ${m.tier}`}>{TIER_LABEL[m.tier]}</span>
+              {m.guestFrom && <span className="guest-chip" title={`Listed on ${m.guestFrom}; these are edits from this team's ClickUp list (no KPI here)`}>From {m.guestFrom}</span>}
               {m.alsoOn.length > 0 && <span className="board-chip" title={`Also on ${m.alsoOn.join(', ')}. Only edits from this team's ClickUp board count here.`}>+{m.alsoOn.join(', ')}</span>}
               {!m.inClickUp && <span>{team.measured ? 'Not linked to a ClickUp user' : 'agency workspace'}</span>}</span>
           </span>
@@ -320,14 +342,14 @@ function MemberRow({ m, team, data, cols }: { m: CapacityMember; team: CapacityT
           const cls = !m.inClickUp || future ? 'blank' : !dayKpi ? (n > 0 ? 'hit' : 'blank') : n >= dayKpi ? 'hit' : n > 0 ? 'part' : off ? 'blank' : 'miss';
           return <span key={d} role="cell" className={`c-day cell ${cls} ${off ? 'off' : ''} ${d === data.today ? 'today' : ''}`}>{!m.inClickUp || future ? '' : n}</span>;
         })}
-        <span role="cell" className="r c-done">{m.inClickUp ? <><b>{m.done}</b>{m.tier !== 'lead' && <small>/{m.target}</small>}</> : '—'}</span>
+        <span role="cell" className="r c-done">{m.inClickUp ? <><b>{m.done}</b>{m.tier !== 'lead' && !m.guestFrom && <small>/{m.target}</small>}</> : '—'}</span>
         <span role="cell" className="c-prog">{m.inClickUp && <span className="bar"><span style={{ width: `${fill}%` }} /></span>}</span>
         <span role="cell" className="r">{m.inClickUp ? m.remaining : '—'}</span>
         <span role="cell" className="r">{m.inClickUp ? m.open : '—'}</span>
         <span role="cell" className="r">{m.inClickUp ? m.videos : '—'}</span>
         <span role="cell" className="r">{m.inClickUp ? m.statics : '—'}</span>
         <span role="cell" className="r">{m.inClickUp ? Math.round(m.minutes) : '—'}</span>
-        <span role="cell"><span className={`pace ${PACE[m.pace].cls}`}>{PACE[m.pace].label}</span></span>
+        <span role="cell"><span className={`pace ${PACE[m.pace].cls}`}>{m.guestFrom ? 'No KPI here' : PACE[m.pace].label}</span></span>
       </button>
       {open && (
         <div className="cap-tasks">

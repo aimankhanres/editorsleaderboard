@@ -6,7 +6,7 @@
  */
 import { q } from './db';
 import { addDays, todayIn } from './dates';
-import { TEAMS, boardOf, countsOnTeam, memberKey, tierOf, type Tier, type TeamGroup, type TeamKpi } from './teams';
+import { TEAMS, TEAMS_OF, boardOf, countsOnTeam, memberKey, teamForCredit, tierOf, type Tier, type TeamGroup, type TeamKpi } from './teams';
 import { describeRules, perDay as kpiPerDay, ruleFor, workdaysOf } from './kpi';
 import { loadRules } from './kpi-store';
 import { ensureTaskTables, kvGet } from './store';
@@ -27,6 +27,8 @@ export type CapacityMember = {
   alsoOn: string[];
   /** counted here: in Resilia's ClickUp and on a team whose edits happen there */
   inClickUp: boolean;
+  /** Not listed on this team: shown only for edits from this team's ClickUp list (no KPI here; home team's name) */
+  guestFrom?: string;
   days: number[]; done: number; target: number; expected: number; remaining: number; open: number; pace: Pace;
   tasks: DoneTask[];
 };
@@ -118,6 +120,9 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
     byUser.set(Number(r.uid), list);
   }
   const teamName = new Map(TEAMS.map(t => [t.id, t.name]));
+  const everyMember = new Map<string, { id: number; name: string; role: string }>();
+  for (const t of TEAMS) for (const m of t.members) if (m.id && !everyMember.has(memberKey(m))) everyMember.set(memberKey(m), { id: m.id, name: m.name, role: m.role });
+  const idOf = (key: string) => everyMember.get(key)?.id ?? null;
 
   // KPI rules from the Settings screen (lib/kpi): each member's KPI per day by team, level and date, 0 on days off.
   // Capacity = that summed over the range; expected = the same up to today.
@@ -150,16 +155,34 @@ export async function buildCapacity(opts: { week?: string | null; from?: string 
         alsoOn: [...new Set(TEAMS.filter(t => t.id !== team.id && t.members.some(x => memberKey(x) === key)).map(t => teamName.get(t.id) ?? t.id))],
       };
     });
-    const tracked = members.filter(x => x.inClickUp);
+    // Guests: people listed on another internal team who finished tasks from this team's ClickUp list (no KPI here)
+    const listed = new Set(team.members.map(m => memberKey(m)));
+    if (measured) for (const [key, g] of everyMember) {
+      if (listed.has(key)) continue;
+      const mine = (byUser.get(g.id) ?? []).filter(t => t.day >= week && t.day <= weekEnd && teamForCredit(key, t.board) === team.id)
+        .sort((a, b) => b.day.localeCompare(a.day));
+      const openN = (openBy.get(g.id) ?? []).filter(o => teamForCredit(key, o.board) === team.id).reduce((a, o) => a + o.n, 0);
+      if (!mine.length && !openN) continue;
+      const home = teamName.get(TEAMS_OF.get(key)?.[0] ?? '') ?? '';
+      members.push({
+        key, name: g.name, role: g.role, tier: tierOf(g.role), inClickUp: true, guestFrom: home,
+        days: days.map(d => mine.filter(t => t.day === d).length), done: mine.length, target: 0, expected: 0,
+        dayKpi: days.map(() => 0), remaining: 0, open: openN, pace: 'none', tasks: mine.map(({ board: _b, secs: _s, ...t }) => t),
+        minutes: Math.round(mine.reduce((a, t) => a + t.secs, 0) / 6) / 10,
+        videos: mine.filter(t => !t.isStatic).length, statics: mine.filter(t => t.isStatic).length, alsoOn: [],
+      });
+    }
+    const tracked = members.filter(x => x.inClickUp && !x.guestFrom);
+    const counted = members.filter(x => x.inClickUp);
     const history = Array.from({ length: HISTORY_WEEKS }, (_, i) => addDays(histFrom, 7 * i)).map(w => ({
       week: w,
-      done: tracked.reduce((s, x) => {
-        const id = measured ? team.members.find(m => memberKey(m) === x.key)?.id : null;
+      done: counted.reduce((s, x) => {
+        const id = measured ? idOf(x.key) : null;
         return s + (id ? (byUser.get(id) ?? []).filter(t => t.day >= w && t.day <= addDays(w, 6) && countsOnTeam(x.key, team.id, t.board)).length : 0);
       }, 0),
       target: Math.round(tracked.reduce((s, x) => s + kpiSum(x.role, weekDays(w)), 0)),
     }));
-    const sum = (f: (x: CapacityMember) => number) => tracked.reduce((s, x) => s + f(x), 0);
+    const sum = (f: (x: CapacityMember) => number) => counted.reduce((s, x) => s + f(x), 0);
     const weekCapacity = Math.round(tracked.reduce((s, x) => s + kpiSum(x.role, weekDays(mondayOf(today))), 0));
     return {
       id: team.id, name: team.name, group: team.group, kpi: team.kpi, workDays, measured, members,

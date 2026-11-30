@@ -83,11 +83,21 @@ Details:
 - "Ad name mentions a different editor" only looks for people on the team lists (`lib/teams.ts`): first name,
   plus a bracketed nickname ("Lucylen (Lucy) Pagado"). Informational only; the spend stays credited per ClickUp.
 
-## Winner ads
+## Winner ads (changed Nov 30 2026)
 
-- An ad is a winner when that single ad's spend in the selected period/channel is >= `WINNER_SPEND` (default
-  40000 USD). It counts for every editor credited on it (shared ads count for each) and once per team.
-  Computed in `allocate()`. The expanded row lists winner ads above the full brief list (stacked, one column).
+- A winner is a **creative**: every copy with the same ad name (case, punctuation, file extension ignored; Meta + Google,
+  any ad set) added together (`lib/winners.ts creativeKey`). Winner = $30K+ (`WINNER_SPEND`), super winner = $75K+
+  (`SUPER_WINNER_SPEND`). Counts for every editor/strategist credited on any copy, once per team.
+
+## Team boards follow the task's ClickUp list (Nov 30 2026)
+
+- `lib/teams.ts teamForCredit`: a task counts on the team whose ClickUp list it is in. Someone on an internal team who did
+  a task in another internal team's list shows up there too as a guest row ("From Resizing"), with only that work
+  (spend on Editors/Teams, edits on Capacity with no KPI). Tasks from no team list, and agency-board work of internal
+  people, stay on the home team (first team listed). Agency teams are unchanged.
+- The Editors screen hides the Resizing team for now (`HIDDEN_GROUPS` in components/Leaderboard.tsx); All / Internal
+  totals there use `scopeSpend['all-x'|'internal-x']` (spend that only landed on Resizing left out).
+- Strategists: expanded row lists the top 20 ads; `/api/strategists?...&ads=<row key>` downloads all of them as CSV.
 
 ## Custom date ranges
 

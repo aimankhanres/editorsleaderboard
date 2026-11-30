@@ -29,7 +29,7 @@ export type RosterEntry = { name: string; avatar: string | null; active: boolean
 export type EditorBrief = { briefId: string; taskName: string | null; taskUrl: string | null; spend: number; ads: number; board?: string | null };
 
 /** An ad credited to an editor whose spend (the whole ad, not the editor's share) is >= the winner threshold */
-export type WinnerAd = { adId: string; adName: string; spend: number; briefId: string; taskUrl: string | null };
+export type WinnerAd = { adId: string; adName: string; spend: number; briefId: string; taskUrl: string | null; board?: string | null; via?: string };
 
 export type EditorRow = {
   key: string;
@@ -55,6 +55,8 @@ export type EditorRow = {
   minutes?: number;
   /** People on several teams: their spend per team board (this row shows only this team's part) */
   boards?: { team: string; name: string; spend: number; ads: number }[];
+  /** Not listed on this team: shown here only for tasks from this team's ClickUp list (their home team's name) */
+  guestFrom?: string;
 };
 
 export type TeamBoard = {
@@ -102,5 +104,7 @@ export type LeaderboardPayload = {
   splitMode: 'split' | 'joint';
   /** Winner ad threshold in USD */
   winnerSpend: number;
+  /** Super winner threshold in USD */
+  superWinnerSpend: number;
   demo: boolean;
 };

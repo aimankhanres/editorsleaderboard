@@ -14,6 +14,7 @@ import { addDays, nextMonth } from './dates';
 import { viewChannels, type ChannelView } from './channels';
 import { PEOPLE, PERSON_BY_EMAIL, PODS, podOf, type Strategist } from './pods';
 import type { EditorRef, WinnerAd } from './types';
+import { creativeKey } from './winners';
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
@@ -26,7 +27,12 @@ export type StrategistRow = {
   topBriefs: { briefId: string; taskName: string | null; taskUrl: string | null; spend: number }[];
   /** Biggest ads credited through the ClickUp Strategist field (no pod in the ad name): for checking */
   clickupAds: { adName: string; spend: number; briefId: string; taskName: string | null; taskUrl: string | null }[];
+  /** Their biggest ads, from either source: for cross-checking against Triple Whale (all of them: ?ads=<key> CSV) */
+  topAds: StrategistAd[];
+  superWinners: number;
 };
+export type StrategistAd = { adId: string; adName: string; spend: number; via: 'pod' | 'clickup'; pod: number | null;
+  briefId: string | null; taskName: string | null; taskUrl: string | null };
 export type StrategistPayload = {
   month: string; range: { from: string; to: string } | null; channel: ChannelView; months: string[];
   dataFrom: string | null; dataTo: string | null;
@@ -36,7 +42,11 @@ export type StrategistPayload = {
   noStrategist: { spend: number; ads: number; briefs: number };
   /** pod numbers seen in ad names that aren't in the pod list */
   unknownPods: { pod: number; spend: number; ads: number }[];
-  strategists: StrategistRow[]; winnerSpend: number;
+  strategists: StrategistRow[]; winnerSpend: number; superWinnerSpend: number;
+  /** Duplication checks: every ad's spend lands exactly once (pod OR ClickUp OR no strategist) */
+  checks: { sourcesAddUp: boolean; rowsAddUp: boolean; adsOff: number };
+  /** Only with opts.adsFor: every ad credited to that strategist row */
+  ads?: StrategistAd[];
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -51,7 +61,7 @@ const joint = (ws: Who[]): Who => {
 };
 
 export async function buildStrategists(month: string, view: ChannelView = 'meta', range: { from: string; to: string } | null = null,
-  opts: { agency?: boolean } = {}): Promise<StrategistPayload> {
+  opts: { agency?: boolean; adsFor?: string } = {}): Promise<StrategistPayload> {
   const store = await import('./store');
   const [ads, months, span, usersKv] = await Promise.all([
     range ? store.loadAds(range.from, addDays(range.to, 1), viewChannels(view)) : store.loadAds(`${month}-01`, `${nextMonth(month)}-01`, viewChannels(view)),
@@ -76,7 +86,10 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   const podsOf = new Map<string, Set<number>>();
   for (const [n, ps] of Object.entries(PODS)) { const k = joint(ps.map(fromPod)).key; podsOf.set(k, (podsOf.get(k) ?? new Set()).add(Number(n))); }
 
-  type Acc = Who & { spend: number; podSpend: number; clickupSpend: number; ads: Set<string>;
+  // Winners are creatives: all copies of the same ad name added together (lib/winners)
+  const creative = new Map<string, number>();
+  for (const ad of ads) { const k = creativeKey(ad.adName); creative.set(k, (creative.get(k) ?? 0) + ad.spend); }
+  type Acc = Who & { spend: number; podSpend: number; clickupSpend: number; ads: Set<string>; adList: Map<string, StrategistAd>;
     briefs: Map<string, { taskName: string | null; taskUrl: string | null; spend: number }>;
     winners: Map<string, WinnerAd>; editors: Map<string, number>; products: Set<string>;
     clickupAds: Map<string, { adName: string; spend: number; briefId: string; taskName: string | null; taskUrl: string | null }> };
@@ -85,9 +98,11 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   const none = { spend: 0, ads: 0, briefs: new Set<string>() };
   const unknown = new Map<number, { spend: number; ads: number }>();
 
-  const credit = (who: Who, amount: number, ad: { adId: string; adName: string; spend: number }, briefId: string | null, via: 'pod' | 'clickup') => {
+  let adCredited = 0; // this ad's spend credited so far (duplication check)
+  const credit = (who: Who, amount: number, ad: { adId: string; adName: string; spend: number }, briefId: string | null, via: 'pod' | 'clickup', pod: number | null = null) => {
+    adCredited += amount;
     let a = acc.get(who.key);
-    if (!a) { a = { ...who, spend: 0, podSpend: 0, clickupSpend: 0, ads: new Set(), briefs: new Map(), winners: new Map(), editors: new Map(), products: new Set(), clickupAds: new Map() }; acc.set(who.key, a); }
+    if (!a) { a = { ...who, spend: 0, podSpend: 0, clickupSpend: 0, ads: new Set(), adList: new Map(), briefs: new Map(), winners: new Map(), editors: new Map(), products: new Set(), clickupAds: new Map() }; acc.set(who.key, a); }
     a.spend += amount;
     if (via === 'pod') a.podSpend += amount; else a.clickupSpend += amount;
     a.ads.add(ad.adId);
@@ -101,15 +116,23 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
       c.spend += amount;
       a.clickupAds.set(ad.adId, c);
     }
-    if (ad.spend >= cfg.winnerSpend && !a.winners.has(ad.adId)) a.winners.set(ad.adId, { adId: ad.adId, adName: ad.adName, spend: round2(ad.spend), briefId: briefId ?? '', taskUrl: b.taskUrl });
+    const ad1 = a.adList.get(ad.adId) ?? { adId: ad.adId, adName: ad.adName, spend: 0, via, pod, briefId, taskName: b.taskName, taskUrl: b.taskUrl };
+    ad1.spend += amount;
+    a.adList.set(ad.adId, ad1);
+    const ck = creativeKey(ad.adName), cSpend = creative.get(ck) ?? ad.spend;
+    if (cSpend >= cfg.winnerSpend && !a.winners.has(ck)) a.winners.set(ck, { adId: `c:${ck}`, adName: ad.adName, spend: round2(cSpend), briefId: briefId ?? '', taskUrl: b.taskUrl, via });
     const eds = [...(info?.status === 'ok' ? info.editors : []), ...(info?.agency?.editors ?? [])];
     for (const e of eds) a.editors.set(e.name, (a.editors.get(e.name) ?? 0) + amount / eds.length);
     const p = PRODUCT[(briefId ?? ad.adName).match(/^\s*(OO|AOG|CIN)/i)?.[1]?.toUpperCase() ?? ''];
     if (p) a.products.add(p);
   };
 
+  let adsOff = 0;
   for (const ad of ads) {
     total += ad.spend;
+    adCredited = 0;
+    const noneBefore = none.spend;
+    const check = () => { if (Math.abs(adCredited + (none.spend - noneBefore) - ad.spend) > 0.01) adsOff++; };
     const share = ad.briefIds.length ? ad.spend / ad.briefIds.length : ad.spend;
     for (const id of ad.briefIds) {
       const info = briefs.get(id);
@@ -126,7 +149,8 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
       byPod += ad.spend;
       const who = joint(people.map(fromPod)); // a shared pod is one joint row with the full spend
       const briefIds = ad.briefIds.length ? ad.briefIds : [null];
-      for (const id of briefIds) credit(who, ad.spend / briefIds.length, ad, id, 'pod');
+      for (const id of briefIds) credit(who, ad.spend / briefIds.length, ad, id, 'pod', pod);
+      check();
       continue;
     }
     // 2. The ClickUp Strategist field, per brief
@@ -146,6 +170,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     // 3. Nothing
     if (!ad.briefIds.length) none.spend += ad.spend;
     if (!credited) none.ads++;
+    check();
   }
 
   const withStrategist = byPod + byClickUp;
@@ -158,6 +183,8 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     editors: [...a.editors].map(([name, spend]) => ({ name, spend: round2(spend) })).sort((x, y) => y.spend - x.spend).slice(0, 5),
     products: [...a.products].sort(),
     clickupAds: [...a.clickupAds.values()].map(c => ({ ...c, spend: round2(c.spend) })).sort((x, y) => y.spend - x.spend).slice(0, 15),
+    topAds: [...a.adList.values()].map(x => ({ ...x, spend: round2(x.spend) })).sort((x, y) => y.spend - x.spend).slice(0, 20),
+    superWinners: [...a.winners.values()].filter(w => w.spend >= cfg.superWinnerSpend).length,
     topBriefs: [...a.briefs].map(([briefId, b]) => ({ briefId, ...b, spend: round2(b.spend) })).sort((x, y) => y.spend - x.spend).slice(0, 25),
   })).sort((x, y) => y.spend - x.spend || x.name.localeCompare(y.name));
 
@@ -168,6 +195,12 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     attributed: round2(attributed),
     noStrategist: { spend: round2(none.spend), ads: none.ads, briefs: none.briefs.size },
     unknownPods: [...unknown].map(([pod, u]) => ({ pod, spend: round2(u.spend), ads: u.ads })).sort((a, b) => b.spend - a.spend),
-    strategists, winnerSpend: cfg.winnerSpend,
+    strategists, winnerSpend: cfg.winnerSpend, superWinnerSpend: cfg.superWinnerSpend,
+    checks: {
+      sourcesAddUp: Math.abs(byPod + byClickUp + none.spend - total) < 0.01,
+      rowsAddUp: Math.abs(strategists.reduce((x, r) => x + r.spend, 0) - withStrategist) < 1, // rounding of each row only
+      adsOff,
+    },
+    ...(opts.adsFor ? { ads: [...(acc.get(opts.adsFor)?.adList.values() ?? [])].map(x => ({ ...x, spend: round2(x.spend) })).sort((x, y) => y.spend - x.spend) } : {}),
   };
 }

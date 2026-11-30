@@ -28,6 +28,7 @@ export default function Strategists() {
     } catch (e) { if (mine === seq.current) setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, []);
   useEffect(() => { load(period); }, [period, load]);
+  const periodQs = new URLSearchParams({ channel: period.channel, ...(period.range ? { from: period.range.from, to: period.range.to } : { month: period.month }) }).toString();
 
   const q = query.trim().toLowerCase();
   // Internal = internal and vibe TV pods; Agency = agency pods; ClickUp-only people (not on a pod list) show under All
@@ -37,6 +38,7 @@ export default function Strategists() {
   const scopeSpend = rows.reduce((a, s) => a + s.spend, 0);
   const top = data?.strategists[0]?.spend ?? 0;
   const winners = new Set((data?.strategists ?? []).flatMap(s => s.winners.map(w => w.adId))).size;
+  const supers = new Set((data?.strategists ?? []).flatMap(s => s.winners.filter(w => w.spend >= (data?.superWinnerSpend ?? 75000)).map(w => w.adId))).size;
   const briefs = (data?.strategists ?? []).reduce((a, s) => a + s.briefs, 0);
 
   return (
@@ -57,7 +59,7 @@ export default function Strategists() {
           <section className="stats">
             <Stat label="Credited to strategists" value={money(data.withStrategist)} sub={`${data.total ? Math.round((data.withStrategist / data.total) * 100) : 0}% of ${money(data.total)} spend`} />
             <Stat label="From ad-name pods" value={money(data.byPod)} sub={`ClickUp Strategist field: ${money(data.byClickUp)}`} />
-            <Stat label="Winners" value={`${winners}`} sub={`ads over ${money(data.winnerSpend)} · ${data.strategists.length} strategists`} accent />
+            <Stat label={`Winners (${money(data.winnerSpend)}+)`} value={`${winners}`} sub={`${supers} super winners (${money(data.superWinnerSpend)}+) · ${data.strategists.length} strategists`} accent />
             <Stat label="No strategist" value={money(data.noStrategist.spend)} sub={`${data.noStrategist.ads} ads with no pod and no ClickUp Strategist`} warn={data.noStrategist.spend > 0} />
           </section>
 
@@ -78,11 +80,11 @@ export default function Strategists() {
           <div className="card table-frame">
             <table className="dtable">
               <thead>
-                <tr><th>#</th><th>Strategist</th><th className="r">Spend</th><th className="r" title="Ads whose name carries this pod: matches a Triple Whale filter on the pod">From pods</th><th className="r" title="Ads with no pod in the name, credited through the ClickUp Strategist field">From ClickUp</th><th>Share</th><th className="r">Briefs</th><th className="r">Ads</th>
-                  <th className="r">Winners</th><th className="r" title="Briefs that produced a winner ad">Hit rate</th><th>Top editors</th></tr>
+                <tr><th>#</th><th>Strategist</th><th className="r">Spend</th><th className="r" title="Ads whose name carries this pod: matches a Triple Whale filter on the pod">From pods</th><th className="r" title="Ads with no pod in the name, credited through the ClickUp Strategist field">From ClickUp</th><th>Share</th><th className="r">Briefs</th>
+                  <th className="r" title="Creatives (all copies of an ad name added together) over the winner threshold; 🔥 = super winners">Winners</th><th>Top editors</th></tr>
               </thead>
               <tbody>
-                {rows.map((s, i) => <Row key={s.key} s={s} i={i} top={top} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} />)}
+                {rows.map((s, i) => <Row key={s.key} s={s} i={i} top={top} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} csvHref={`/api/strategists?${periodQs}&ads=${encodeURIComponent(s.key)}`} superWinnerSpend={data.superWinnerSpend} />)}
               </tbody>
             </table>
             {!rows.length && <div className="empty">{q ? `Nobody matches “${query}”.` : 'No strategist spend in this period yet.'}</div>}
@@ -92,7 +94,11 @@ export default function Strategists() {
           )}
           <p className="cap-foot">
             A pod in the ad name wins; a shared pod (Pod26 = Liran / Farwa) is its own row with the pod&apos;s full total. Ads with no pod use the ClickUp Strategist field (for agency briefs, the
-            original agency task&apos;s). Every ad counts, with or without a brief ID or an editor. Winner = an ad with {money(data.winnerSpend)}+ spend in the period.
+            original agency task&apos;s). Every ad counts, with or without a brief ID or an editor. Winner = a creative (every copy of the same ad name, Meta + Google, added
+            together) with {money(data.winnerSpend)}+ spend in the period; super winner = {money(data.superWinnerSpend)}+.
+            {' '}Checks: {data.checks.sourcesAddUp && data.checks.rowsAddUp && data.checks.adsOff === 0
+              ? 'pass. Every ad is counted once (pod, ClickUp or no strategist) and the rows add up to the total.'
+              : `FAILED (${data.checks.adsOff} ads off). Please report this.`}
           </p>
         </>
       )}
@@ -100,8 +106,7 @@ export default function Strategists() {
   );
 }
 
-function Row({ s, i, top, open, onToggle }: { s: StrategistRow; i: number; top: number; open: boolean; onToggle: () => void }) {
-  const winBriefs = new Set(s.winners.map(w => w.briefId)).size;
+function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: StrategistRow; i: number; top: number; open: boolean; onToggle: () => void; csvHref: string; superWinnerSpend: number }) {
   return (
     <>
       <tr className={`drow ${open ? 'open' : ''} ${i < 3 ? `t${i + 1}` : ''}`} onClick={onToggle} aria-expanded={open}>
@@ -118,13 +123,11 @@ function Row({ s, i, top, open, onToggle }: { s: StrategistRow; i: number; top: 
         <td className="r">{s.clickupSpend ? money(s.clickupSpend) : <span className="faint">—</span>}</td>
         <td><div className="share-cell"><span className="bar"><span style={{ width: `${Math.max(2, top ? (s.spend / top) * 100 : 0)}%` }} /></span><small>{(s.share * 100).toFixed(1)}%</small></div></td>
         <td className="r">{s.briefs}</td>
-        <td className="r">{s.ads}</td>
-        <td className="r">{s.winners.length ? <span className="pill-n win">{s.winners.length}</span> : <span className="faint">0</span>}</td>
-        <td className="r">{s.briefs ? `${Math.round((winBriefs / s.briefs) * 100)}%` : '—'}</td>
+        <td className="r">{s.winners.length ? <span className="pill-n win">{s.winners.length}{s.superWinners > 0 && <span className="super-n">🔥{s.superWinners}</span>}</span> : <span className="faint">0</span>}</td>
         <td><div className="chips">{s.editors.slice(0, 3).map(e => <span key={e.name} className="chip" title={money(e.spend)}>{e.name}</span>)}</div></td>
       </tr>
       {open && (
-        <tr className="dsub"><td colSpan={11}>
+        <tr className="dsub"><td colSpan={9}>
           <div className="board-split">
             <div className="bs-item">
               <div className="bs-h"><span>Where the spend came from</span></div>
@@ -132,12 +135,30 @@ function Row({ s, i, top, open, onToggle }: { s: StrategistRow; i: number; top: 
               <div className="bs-h" style={{ marginTop: 12 }}><span>Editors on their ads</span></div>
               <ul className="mini-list">{s.editors.map(e => <li key={e.name}><span>{e.name}</span><b>{money(e.spend)}</b></li>)}</ul>
             </div>
-            {s.clickupAds.length > 0 && (
+            <div className="bs-item" style={{ gridColumn: '1 / -1' }}>
+              <div className="bs-h"><span>Top {s.topAds.length} ads (spend credited to {s.name})</span>
+                <a className="btn-ghost small" href={csvHref} onClick={e => e.stopPropagation()}>Download all {s.ads} ads (CSV)</a></div>
+              <table className="score-table ads-table">
+                <thead><tr><th>Ad name</th><th>Source</th><th>Brief</th><th className="r">Spend</th></tr></thead>
+                <tbody>{s.topAds.map(a => {
+                  const w = s.winners.find(x => x.adName === a.adName);
+                  return (
+                    <tr key={a.adId}>
+                      <td className="ellip" title={a.adName}>{a.adName}{w && <span className={w.spend >= superWinnerSpend ? 'super-tag' : 'win-tag'} title={`Creative total ${money(w.spend)}`}>{w.spend >= superWinnerSpend ? 'Super' : 'Winner'}</span>}</td>
+                      <td className="muted">{a.via === 'pod' ? `Pod ${a.pod}` : 'ClickUp'}</td>
+                      <td className="mono">{a.briefId ? (a.taskUrl ? <a href={a.taskUrl} target="_blank" rel="noreferrer">{a.briefId}</a> : a.briefId) : '—'}</td>
+                      <td className="r">{money(a.spend)}</td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+            {s.winners.length > 0 && (
               <div className="bs-item" style={{ gridColumn: '1 / -1' }}>
-                <div className="bs-h"><span>Biggest ads credited through ClickUp (no pod in the ad name)</span></div>
-                <ul className="mini-list">{s.clickupAds.slice(0, 10).map(c => (
-                  <li key={c.adName + c.briefId}><span className="ellip" title={c.adName}>{c.adName}</span>
-                    <span className="mono">{c.taskUrl ? <a href={c.taskUrl} target="_blank" rel="noreferrer">{c.briefId}</a> : c.briefId}</span><b>{money(c.spend)}</b></li>
+                <div className="bs-h"><span>Winners ({s.winners.length}{s.superWinners ? `, ${s.superWinners} super` : ''}): creative totals, all copies added together</span></div>
+                <ul className="mini-list">{s.winners.map(w => (
+                  <li key={w.adId}><span className="ellip" title={w.adName}>{w.adName}{w.spend >= superWinnerSpend && <span className="super-tag">Super</span>}</span>
+                    <span className="mono">{w.taskUrl ? <a href={w.taskUrl} target="_blank" rel="noreferrer">{w.briefId}</a> : w.briefId}</span><b>{money(w.spend)}</b></li>
                 ))}</ul>
               </div>
             )}
@@ -179,8 +200,8 @@ function Podium({ rows, winnerSpend }: { rows: StrategistRow[]; winnerSpend: num
           <div className="p-role">{s.group}{s.pods.length ? ` · Pod ${s.pods.join(', ')}` : ''}</div>
           <div className="p-spend">{money(s.spend)}</div>
           <div className="p-meta">
-            {s.winners.length > 0 && <span className="winners" title={`Ads over ${money(winnerSpend)}`}>🏆 {s.winners.length} winner{s.winners.length === 1 ? '' : 's'}</span>}
-            <span>{s.briefs} briefs · {s.ads} ads</span>
+            {s.winners.length > 0 && <span className="winners" title={`Creatives over ${money(winnerSpend)}`}>🏆 {s.winners.length} winner{s.winners.length === 1 ? '' : 's'}{s.superWinners > 0 ? ` · 🔥 ${s.superWinners}` : ''}</span>}
+            <span>{s.briefs} briefs</span>
           </div>
         </div>
       ))}

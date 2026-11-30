@@ -24,7 +24,20 @@ export async function GET(req: Request) {
   }
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   try {
-    return NextResponse.json(await buildStrategists(range ? monthOf(range.to) : month, view, range, { agency: sp.get('agency') === '1' ? true : sp.get('agency') === '0' ? false : undefined }), { headers: { 'Cache-Control': 'no-store' } });
+    const adsFor = sp.get('ads');
+    const data = await buildStrategists(range ? monthOf(range.to) : month, view, range, { agency: sp.get('agency') === '1' ? true : sp.get('agency') === '0' ? false : undefined, adsFor: adsFor ?? undefined });
+    if (adsFor) {
+      // CSV of every ad credited to one strategist row, for cross-checking against Triple Whale
+      const row = data.strategists.find(r => r.key === adsFor);
+      const esc = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const lines = [['Ad name', 'Ad ID', 'Spend (USD)', 'Source', 'Pod', 'Brief ID', 'ClickUp task', 'Task link'],
+        ...(data.ads ?? []).map(a => [a.adName, a.adId.replace(/^g:/, ''), a.spend.toFixed(2), a.via === 'pod' ? 'Pod in ad name' : 'ClickUp Strategist field', a.pod ?? '', a.briefId ?? '', a.taskName ?? '', a.taskUrl ?? ''])];
+      const period = range ? `${range.from}_to_${range.to}` : month;
+      const name = (row?.name ?? 'strategist').replace(/[^a-zA-Z0-9]+/g, '-');
+      return new Response(lines.map(l => l.map(esc).join(',')).join('\n'), { headers: {
+        'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}_ads_${period}.csv"`, 'Cache-Control': 'no-store' } });
+    }
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     console.error('strategists failed', e);
     return NextResponse.json({ error: e instanceof Error ? e.message : 'failed' }, { status: 500 });
