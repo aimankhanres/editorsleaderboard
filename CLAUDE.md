@@ -83,11 +83,17 @@ Details:
 - "Ad name mentions a different editor" only looks for people on the team lists (`lib/teams.ts`): first name,
   plus a bracketed nickname ("Lucylen (Lucy) Pagado"). Informational only; the spend stays credited per ClickUp.
 
-## Winner ads (changed Nov 30 2026)
+## Winners (changed Nov 30 2026)
 
-- A winner is a **creative**: every copy with the same ad name (case, punctuation, file extension ignored; Meta + Google,
-  any ad set) added together (`lib/winners.ts creativeKey`). Winner = $30K+ (`WINNER_SPEND`), super winner = $75K+
-  (`SUPER_WINNER_SPEND`). Counts for every editor/strategist credited on any copy, once per team.
+- Counted per **brief** (Farwa: "classify based on brief no., however many versions"): a brief whose ads add up to
+  $30K+ in the period (`WINNER_SPEND`) is a winner, $75K+ (`SUPER_WINNER_SPEND`) a super winner. All hooks, versions,
+  copies, Meta + Google; an ad with two briefs gives each half. Ads with no brief ID count by ad name (`lib/winners.ts`).
+
+## Strategists: pod vs original brief (Nov 30 2026)
+
+- The pod in the ad name wins only on that pod's own team's tasks (each pod's team = the board with most of its
+  non-resize spend, computed per period). Resizes and tasks in another team's list go to the original brief's ClickUp
+  Strategist (resize: via `_r<ID>`); if that brief has no Strategist, the pod keeps it.
 
 ## Team boards follow the task's ClickUp list (Nov 30 2026)
 

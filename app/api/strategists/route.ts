@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       const row = data.strategists.find(r => r.key === adsFor);
       const esc = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
       const lines = [['Ad name', 'Ad ID', 'Spend (USD)', 'Source', 'Pod', 'Brief ID', 'ClickUp task', 'Task link'],
-        ...(data.ads ?? []).map(a => [a.adName, a.adId.replace(/^g:/, ''), a.spend.toFixed(2), a.via === 'pod' ? 'Pod in ad name' : 'ClickUp Strategist field', a.pod ?? '', a.briefId ?? '', a.taskName ?? '', a.taskUrl ?? ''])];
+        ...(data.ads ?? []).map(a => [a.adName, a.adId.replace(/^g:/, ''), a.spend.toFixed(2), a.via === 'pod' ? 'Pod in ad name' : a.pod != null ? `Original brief's Strategist (ad name has Pod ${a.pod})` : 'ClickUp Strategist field', a.pod ?? '', a.briefId ?? '', a.taskName ?? '', a.taskUrl ?? ''])];
       const period = range ? `${range.from}_to_${range.to}` : month;
       const name = (row?.name ?? 'strategist').replace(/[^a-zA-Z0-9]+/g, '-');
       return new Response(lines.map(l => l.map(esc).join(',')).join('\n'), { headers: {

@@ -1,4 +1,9 @@
 /**
+ * Pod vs original brief (Aiman / Farwa, Nov 30 2026): the pod in the ad name wins only on its own team's tasks. Each
+ * pod's team is worked out from the data (the team board where most of the pod's non-resize spend comes from). For a
+ * resize task, or a task in another team's ClickUp list (e.g. a 16x9 version of Oliver's Internal brief named
+ * "…Pod26…"), the ORIGINAL brief's ClickUp Strategist gets the credit; if that brief has no Strategist, the pod keeps it.
+ *
  * Strategist attribution (Aiman, Nov 26 2026): the ad name's pod wins.
  *  1. Pod in the ad name ("…_Pod 111_…") -> that pod's strategist(s) (lib/pods.ts) get the ad's full spend; a shared pod
  *     is ONE joint row ("Liran Ravid / Farwa Javeed") with the full spend. Works on every ad, with or without a brief ID, whether or not an editor was found.
@@ -14,7 +19,8 @@ import { addDays, nextMonth } from './dates';
 import { viewChannels, type ChannelView } from './channels';
 import { PEOPLE, PERSON_BY_EMAIL, PODS, podOf, type Strategist } from './pods';
 import type { EditorRef, WinnerAd } from './types';
-import { creativeKey } from './winners';
+import { creativeKey, winnerTotals } from './winners';
+import { boardOf } from './teams';
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
@@ -86,9 +92,8 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   const podsOf = new Map<string, Set<number>>();
   for (const [n, ps] of Object.entries(PODS)) { const k = joint(ps.map(fromPod)).key; podsOf.set(k, (podsOf.get(k) ?? new Set()).add(Number(n))); }
 
-  // Winners are creatives: all copies of the same ad name added together (lib/winners)
-  const creative = new Map<string, number>();
-  for (const ad of ads) { const k = creativeKey(ad.adName); creative.set(k, (creative.get(k) ?? 0) + ad.spend); }
+  // Winners are briefs: all of a brief's ads added together; no brief ID -> by ad name (lib/winners)
+  const unitSpend = winnerTotals(ads);
   type Acc = Who & { spend: number; podSpend: number; clickupSpend: number; ads: Set<string>; adList: Map<string, StrategistAd>;
     briefs: Map<string, { taskName: string | null; taskUrl: string | null; spend: number }>;
     winners: Map<string, WinnerAd>; editors: Map<string, number>; products: Set<string>;
@@ -119,13 +124,45 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     const ad1 = a.adList.get(ad.adId) ?? { adId: ad.adId, adName: ad.adName, spend: 0, via, pod, briefId, taskName: b.taskName, taskUrl: b.taskUrl };
     ad1.spend += amount;
     a.adList.set(ad.adId, ad1);
-    const ck = creativeKey(ad.adName), cSpend = creative.get(ck) ?? ad.spend;
-    if (cSpend >= cfg.winnerSpend && !a.winners.has(ck)) a.winners.set(ck, { adId: `c:${ck}`, adName: ad.adName, spend: round2(cSpend), briefId: briefId ?? '', taskUrl: b.taskUrl, via });
+    const wk = briefId ? `b:${briefId}` : `c:${creativeKey(ad.adName)}`, wSpend = unitSpend.get(wk) ?? 0;
+    if (wSpend >= cfg.winnerSpend && !a.winners.has(wk)) a.winners.set(wk, { adId: wk, adName: briefId ? (b.taskName ?? ad.adName) : ad.adName, spend: round2(wSpend), briefId: briefId ?? '', taskUrl: b.taskUrl, via });
     const eds = [...(info?.status === 'ok' ? info.editors : []), ...(info?.agency?.editors ?? [])];
     for (const e of eds) a.editors.set(e.name, (a.editors.get(e.name) ?? 0) + amount / eds.length);
     const p = PRODUCT[(briefId ?? ad.adName).match(/^\s*(OO|AOG|CIN)/i)?.[1]?.toUpperCase() ?? ''];
     if (p) a.products.add(p);
   };
+
+  // The ClickUp Strategist(s) for a brief: the agency original's first; for a resize, the ORIGINAL brief's only
+  const clickupWho = (id: string): Who[] => {
+    const info = briefs.get(id);
+    const orig = originalOf(info?.taskName);
+    const raw = info?.agency?.strategists?.length ? info.agency.strategists
+      : orig ? originals.get(orig) ?? []
+      : info?.strategists ?? [];
+    return [...new Map(raw.map(fromClickUp).map(s => [s.key, s])).values()];
+  };
+  const boardOfBrief = (id: string | null) => {
+    const info = id ? briefs.get(id) : undefined;
+    return info ? boardOf({ listId: info.listId ?? null, workspace: info.workspace, product: info.product, name: info.taskName }) : null;
+  };
+  const isResize = (id: string | null) => !!(id && originalOf(briefs.get(id)?.taskName));
+  // Each pod's own team: the board with most of the pod's spend, resizes left out
+  const podHome = new Map<number, string>();
+  {
+    const tally = new Map<number, Map<string, number>>();
+    for (const ad of ads) {
+      const pod = podOf(ad.adName);
+      if (pod == null || !PODS[pod]?.length || !ad.briefIds.length) continue;
+      for (const id of ad.briefIds) {
+        const b = boardOfBrief(id);
+        if (!b || isResize(id)) continue;
+        const m = tally.get(pod) ?? new Map<string, number>();
+        m.set(b, (m.get(b) ?? 0) + ad.spend / ad.briefIds.length);
+        tally.set(pod, m);
+      }
+    }
+    for (const [pod, m] of tally) podHome.set(pod, [...m].sort((x, y) => y[1] - x[1])[0][0]);
+  }
 
   let adsOff = 0;
   for (const ad of ads) {
@@ -146,23 +183,24 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
       unknown.set(pod, { spend: u.spend + ad.spend, ads: u.ads + 1 });
     }
     if (people.length) {
-      byPod += ad.spend;
       const who = joint(people.map(fromPod)); // a shared pod is one joint row with the full spend
       const briefIds = ad.briefIds.length ? ad.briefIds : [null];
-      for (const id of briefIds) credit(who, ad.spend / briefIds.length, ad, id, 'pod', pod);
+      for (const id of briefIds) {
+        const amount = ad.spend / briefIds.length;
+        // A resize, or a task in another team's list: the original brief's Strategist, if it has one
+        const board = boardOfBrief(id), home = podHome.get(pod!);
+        const away = !!id && (isResize(id) || (!!board && !!home && board !== home));
+        const strats = away ? clickupWho(id!) : [];
+        if (strats.length) { byClickUp += amount; credit(joint(strats), amount, ad, id, 'clickup', pod); }
+        else { byPod += amount; credit(who, amount, ad, id, 'pod', pod); }
+      }
       check();
       continue;
     }
     // 2. The ClickUp Strategist field, per brief
     let credited = false;
     for (const id of ad.briefIds) {
-      const info = briefs.get(id);
-      const orig = originalOf(info?.taskName);
-      const raw = info?.agency?.strategists?.length ? info.agency.strategists
-        : orig ? originals.get(orig) ?? [] // a resize: the original's strategist only
-        : info?.strategists ?? [];
-      const strats = raw.map(fromClickUp);
-      const uniq = [...new Map(strats.map(s => [s.key, s])).values()];
+      const uniq = clickupWho(id); // a resize: the original's strategist only
       if (!uniq.length) { none.spend += share; none.briefs.add(id); continue; }
       byClickUp += share; credited = true;
       credit(joint(uniq), share, ad, id, 'clickup'); // two Strategists on a task: one joint row, like a shared pod

@@ -5,7 +5,7 @@ import type {
   AdAgg, BriefInfo, EditorBrief, EditorRef, EditorRow, LeaderboardPayload, ReviewItem, RosterEntry, TeamBoard, WinnerAd,
 } from './types';
 import { TEAMS, TEAMS_OF, boardOf, countsOnTeam, isGuest, memberKey, teamForCredit, tierOf, type Team } from './teams';
-import { creativeKey } from './winners';
+import { winnerTotals } from './winners';
 import { snapPrefix, viewChannels, type ChannelView } from './channels';
 import { isBareNumber, isInternalKey, isOtherWorkspaceBrief } from './briefs';
 
@@ -53,9 +53,8 @@ export function allocate(
 ): Allocation {
   const acc = new Map<string, Acc>();
   const review: ReviewItem[] = [];
-  // Winners are creatives, not ad copies: every copy with the same ad name (Meta + Google, any ad set) added together
-  const creative = new Map<string, number>();
-  for (const ad of ads) { const k = creativeKey(ad.adName); creative.set(k, (creative.get(k) ?? 0) + ad.spend); }
+  // Winners are briefs: all of a brief's ads added together (lib/winners)
+  const unitSpend = winnerTotals(ads);
   let total = 0;
   let attributed = 0;
   const scopeSpend: ScopeSpend = { internal: 0, agency: 0 };
@@ -93,11 +92,10 @@ export function allocate(
       }
       a.spend += each;
       a.ads.add(ad.adId);
-      // Winner = a creative (all copies of the same ad name) whose spend reached the threshold; counts for every
-      // editor credited on any of its copies
-      const ck = creativeKey(ad.adName), cSpend = creative.get(ck) ?? ad.spend;
-      if (cSpend >= winnerSpend && !a.winners.has(ck)) {
-        a.winners.set(ck, { adId: `c:${ck}`, adName: ad.adName, spend: round2(cSpend), briefId: info.briefId, taskUrl: info.taskUrl,
+      // Winner = a brief whose ads add up to the threshold; counts for every editor credited on it
+      const wk = `b:${info.briefId}`, wSpend = unitSpend.get(wk) ?? 0;
+      if (wSpend >= winnerSpend && !a.winners.has(wk)) {
+        a.winners.set(wk, { adId: wk, adName: info.taskName ?? ad.adName, spend: round2(wSpend), briefId: info.briefId, taskUrl: info.taskUrl,
           board: boardOf({ listId: info.listId ?? null, workspace: info.workspace, product: info.product, name: info.taskName }) });
       }
       const b = a.briefs.get(info.briefId) ?? { info, spend: 0, ads: new Set<string>() };

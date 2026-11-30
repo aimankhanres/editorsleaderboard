@@ -338,7 +338,7 @@ function Trophy({ size = 14 }: { size?: number }) {
 }
 
 function WinnerBadge({ n, threshold, supers = 0 }: { n: number; threshold: string; supers?: number }) {
-  if (!n) return <span className="winners none" title={`No creatives with ${threshold}+ spend`}>0</span>;
+  if (!n) return <span className="winners none" title={`No briefs with ${threshold}+ spend`}>0</span>;
   return <span className="winners" title={`${n} winner${n === 1 ? '' : 's'} (${threshold}+)${supers ? `, ${supers} super` : ''}`}><Trophy size={13} />{n}{supers > 0 && <span className="super-n">🔥{supers}</span>}</span>;
 }
 
@@ -455,7 +455,7 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
                   </div>
                 )}
                 <div className="detail-block">
-                  <h4><Trophy size={14} /> Winners ({threshold}+, all copies of an ad added together · super {superT}+)</h4>
+                  <h4><Trophy size={14} /> Winning briefs ({threshold}+, all the brief&apos;s ads added together · super {superT}+)</h4>
                   {e.winners.length ? (
                     <ul className="winner-list">
                       {e.winners.map(w => (
