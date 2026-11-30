@@ -6,7 +6,7 @@ import { adTotals, adTotalsDaily, adsOnDay, dailyTotals, diagnose, fetchAdSpend,
 import { PODS, podOf } from '@/lib/pods';
 import { CHANNELS } from '@/lib/channels';
 import { q } from '@/lib/db';
-import { briefsEditedBy, clickupCheck, lookupBriefs } from '@/lib/clickup';
+import { briefsEditedBy, clickupCheck, lookupBriefs, CLICKUP_PAUSED } from '@/lib/clickup';
 import { buildLeaderboard } from '@/lib/leaderboard';
 import { TEAMS } from '@/lib/teams';
 import { extractBriefIds, isInternalKey } from '@/lib/briefs';
@@ -237,7 +237,8 @@ export async function GET(req: Request) {
     const internal = todoAll.filter(isInternalKey);
     if (internal.length) await store.upsertBriefs(await store.resolveInternalBriefs(internal));
     const todo = todoAll.filter(k => !isInternalKey(k));
-    const res = await lookupBriefs(todo, deadline - 20_000);
+    // ClickUp paused (workspace blocked): keep the briefs queued, look nothing up
+    const res = CLICKUP_PAUSED ? { lookups: 0, resolved: [], failed: [], rateLimited: false, pending: todo.length } as unknown as Awaited<ReturnType<typeof lookupBriefs>> : await lookupBriefs(todo, deadline - 20_000);
     lookups = res.lookups;
     await store.upsertBriefs(res.resolved);
     await store.markBriefsErrored(res.failed);

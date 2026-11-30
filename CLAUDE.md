@@ -114,6 +114,12 @@ Details:
   totals there use `scopeSpend['all-x'|'internal-x']` (spend that only landed on Resizing left out).
 - Strategists: expanded row lists the top 20 ads; `/api/strategists?...&ads=<row key>` downloads all of them as CSV.
 
+## ClickUp PAUSED (Dec 1 2026)
+
+- ClickUp blocked the internal workspace (90161249633) around 21:00 UTC Nov 30; our token gets 401 "Token invalid".
+  `CLICKUP_PAUSED = true` in lib/clickup.ts stops every ClickUp request (all go through `cuNet`): /api/tasks-sync returns
+  `paused`, /api/sync skips brief lookups (briefs stay queued). Triple Whale keeps syncing. Set it to false to resume.
+
 ## Sign-in and access (Dec 2026)
 
 - Auth.js v5 with Google (`auth.config.ts`, `auth.ts`, `middleware.ts`). ON only when `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`

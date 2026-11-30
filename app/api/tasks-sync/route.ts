@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cfg } from '@/lib/config';
 import { isCronAuthorized } from '@/lib/auth';
-import { agencyAccessCheck, agencyToken, liveEditorTasks, liveTaskEditors, timeInStatus, workspaceUsers, editorTasksPage, RateLimited, streamTasksPage, type MirrorStream } from '@/lib/clickup';
+import { CLICKUP_PAUSED, agencyAccessCheck, agencyToken, liveEditorTasks, liveTaskEditors, timeInStatus, workspaceUsers, editorTasksPage, RateLimited, streamTasksPage, type MirrorStream } from '@/lib/clickup';
 import * as store from '@/lib/store';
 import { q } from '@/lib/db';
 import { emailHash } from '@/lib/pods';
@@ -21,6 +21,7 @@ const KV: Record<MirrorStream, string> = { editor: 'tasks_sync', pipeline: 'task
  * continues on the next run. Read-only towards ClickUp. Called by the GitHub workflow after /api/sync.
  */
 export async function GET(req: Request) {
+  if (CLICKUP_PAUSED) return NextResponse.json({ ok: true, paused: true, note: 'ClickUp calls are paused (lib/clickup.ts CLICKUP_PAUSED)' });
   if (!isCronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   if (!cfg.hasDb) return NextResponse.json({ error: 'DATABASE_URL not set' }, { status: 500 });
   const started = Date.now();

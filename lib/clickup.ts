@@ -32,12 +32,23 @@ type CuTask = {
   custom_fields?: CuField[];
 };
 
+/**
+ * ClickUp is PAUSED (Aiman, Dec 1 2026): the internal ClickUp workspace was blocked by ClickUp, so nothing here calls
+ * ClickUp until it's back. Set to false (and redeploy) to resume. Every request to ClickUp goes through cuNet.
+ */
+export const CLICKUP_PAUSED = true;
+export class ClickUpPaused extends Error {}
+function cuNet(url: string, init?: RequestInit): Promise<Response> {
+  if (CLICKUP_PAUSED) throw new ClickUpPaused('ClickUp calls are paused');
+  return fetch(url, init);
+}
+
 let lastCall = 0;
 async function cuFetch(path: string): Promise<Response> {
   const wait = lastCall + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   lastCall = Date.now();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await cuNet(`${BASE}${path}`, {
     headers: { Authorization: cfg.cu.token, 'Content-Type': 'application/json' },
     cache: 'no-store',
   });
@@ -364,7 +375,7 @@ async function agencyFetch(path: string): Promise<Response> {
   const wait = lastAgencyCall + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   lastAgencyCall = Date.now();
-  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: agencyToken() }, cache: 'no-store' });
+  const res = await cuNet(`${BASE}${path}`, { headers: { Authorization: agencyToken() }, cache: 'no-store' });
   if (res.status === 429) throw new RateLimited('ClickUp rate limit (429, agency token)');
   return res;
 }
@@ -402,7 +413,7 @@ export async function agencyAccessCheck(): Promise<Record<string, unknown>> {
   const token = process.env.CLICKUP_AGENCY_TOKEN?.trim();
   if (!token) return { configured: false, hint: 'Add CLICKUP_AGENCY_TOKEN in Vercel → Settings → Environment Variables, then redeploy.' };
   const get = async (path: string) => {
-    const res = await fetch(`${BASE}${path}`, { headers: { Authorization: token }, cache: 'no-store' });
+    const res = await cuNet(`${BASE}${path}`, { headers: { Authorization: token }, cache: 'no-store' });
     return { status: res.status, body: await res.json().catch(() => null) as Record<string, unknown> | null };
   };
   const user = await get('/user');
@@ -439,7 +450,7 @@ export type CuUser = { id: number; name: string; email: string | null };
 export async function workspaceUsers(): Promise<CuUser[]> {
   const out = new Map<number, CuUser>();
   for (const token of [cfg.cu.token, agencyToken()].filter(Boolean)) {
-    const res = await fetch(`${BASE}/team`, { headers: { Authorization: token }, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    const res = await cuNet(`${BASE}/team`, { headers: { Authorization: token }, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (!res.ok) continue;
     const body = (await res.json()) as { teams?: { members?: { user?: { id: number; username?: string; email?: string } }[] }[] };
     for (const t of body.teams ?? []) for (const m of t.members ?? []) {
