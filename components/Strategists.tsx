@@ -151,7 +151,7 @@ function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: Stra
                 {s.winners.length ? (
                   <ol className="sd-winlist">
                     {wins.map((w, k) => (
-                      <li key={w.adId} className={w.spend >= superWinnerSpend ? 'super' : ''} style={{ animationDelay: `${Math.min(k, 10) * 35}ms` }}>
+                      <li key={w.adId} className={w.spend >= superWinnerSpend ? 'super' : ''} style={{ ['--i' as string]: Math.min(k, 12) } as React.CSSProperties}>
                         <span className="sw-spend">{money(w.spend)}</span>
                         <span className="sw-name" title={w.adName}>{w.spend >= superWinnerSpend && <span className="super-tag lead">Super</span>}{w.adName}</span>
                         <span className="sw-id mono">{w.briefId ? (w.taskUrl ? <a href={w.taskUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{w.briefId}</a> : w.briefId) : 'no brief ID'}</span>

@@ -460,8 +460,8 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
                   <h4><Trophy size={14} /> Winning briefs ({threshold}+, all the brief&apos;s ads added together · super {superT}+)</h4>
                   {e.winners.length ? (
                     <ul className="winner-list">
-                      {e.winners.map(w => (
-                        <li key={w.adId}>
+                      {e.winners.map((w, k) => (
+                        <li key={w.adId} className={w.spend >= superWinnerSpend ? 'super' : ''} style={{ ['--i' as string]: Math.min(k, 12) } as React.CSSProperties}>
                           <span className="w-spend">{money(w.spend)}</span>
                           <span className="w-name">{w.spend >= superWinnerSpend && <span className="super-tag lead">Super</span>}{w.adName}</span>
                           <span className="w-meta">{w.taskUrl ? <a className="mono" href={w.taskUrl} target="_blank" rel="noreferrer">{w.briefId}</a> : <span className="mono">{w.briefId}</span>}</span>
