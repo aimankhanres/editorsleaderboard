@@ -60,7 +60,7 @@ Details:
 
 ## Capacity screen (`/capacity`, burger menu)
 
-- Edits finished per editor vs the KPI rules on the Settings screen (kv `kpi_rules`, defaults in `lib/kpi.ts`). Since Nov 30 2026: editors 5/week (October 3/week), Resizing 14/week, Resizing seniors 5/week, other seniors and leads 2/week, Resizing leads 0. A Capacity "Minutes of video" card and team totals show finished video minutes (only single-video Frame.io links have a length).
+- Edits finished per editor vs the KPI rules on the Settings screen (kv `kpi_rules`, defaults in `lib/kpi.ts`). Since Nov 30 2026: editors 5/week (October 3/week), Resizing 14/week, Resizing seniors 5/week, other seniors 4/week, leads 2/week, Resizing leads 0. Bonus "Own editing" targets: Seniors 4/week, Leads 2/week (`lib/bonus.ts`). A Capacity "Minutes of video" card and team totals show finished video minutes (only single-video Frame.io links have a length).
 - Source: `cu_tasks`, a mirror of every ClickUp task with an Editor, kept by `/api/tasks-sync` (2nd step of the GitHub
   workflow; incremental by date_updated, oldest first, resumable; state in `kv.tasks_sync`). A task is done on its
   "Edit Complete Date" (fallback "Asset Delivered Date"), bucketed in `CAPACITY_TIMEZONE` (default Asia/Karachi).
