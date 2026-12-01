@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StrategistPayload, StrategistRow } from '@/lib/strategists';
 import { initials, money } from '@/lib/format';
 import PeriodBar, { type Period } from './PeriodBar';
+import { isWholeMonth } from './DateRangePicker';
+import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 import CountUp from './CountUp';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -13,6 +15,8 @@ const CHANNEL_LABEL = { meta: 'Meta only', google: 'Google video only', all: 'Me
 export default function Strategists() {
   // Meta only by default (Farwa, Dec 1 2026): strategists are ranked on Meta spend; Google and All are a switch away
   const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'meta' });
+  // Same dates as the last screen (components/SharedPeriod)
+  useSharedPeriod(period.range ?? wholeMonth(period.month), s => setPeriod(p => (isWholeMonth(s) ? { ...p, month: s.from.slice(0, 7), range: null } : { ...p, range: s })));
   const [data, setData] = useState<StrategistPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { BonusPayload, Line, Scorecard } from '@/lib/bonus';
 import { initials, money } from '@/lib/format';
 import { TEAMS } from '@/lib/teams';
+import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 
 const GROUP_OF = new Map(TEAMS.map(t => [t.name, t.group]));
 
@@ -16,6 +17,8 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 /** Editor Incentive Program: each person's monthly scorecard, as % of base pay */
 export default function Bonus() {
   const [month, setMonth] = useState(thisMonth());
+  // Same dates as the last screen: Bonus is by month, so it opens on the month those dates start in
+  useSharedPeriod(wholeMonth(month), s => { const m = s.from.slice(0, 7); setMonth(m > thisMonth() ? thisMonth() : m); });
   const [data, setData] = useState<BonusPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<'all' | 'internal' | 'agency'>('all');

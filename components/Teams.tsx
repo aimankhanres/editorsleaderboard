@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LeaderboardPayload, TeamBoard } from '@/lib/types';
 import { initials, money } from '@/lib/format';
 import PeriodBar, { type Period } from './PeriodBar';
+import { isWholeMonth } from './DateRangePicker';
+import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const TIER = { lead: 'Lead', senior: 'Senior', editor: 'Editor' } as const;
@@ -12,6 +14,8 @@ const TIER = { lead: 'Lead', senior: 'Senior', editor: 'Editor' } as const;
 /** Spend per team: every internal team and every agency team on its own card */
 export default function Teams() {
   const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'all' });
+  // Same dates as the last screen (components/SharedPeriod)
+  useSharedPeriod(period.range ?? wholeMonth(period.month), s => setPeriod(p => (isWholeMonth(s) ? { ...p, month: s.from.slice(0, 7), range: null } : { ...p, range: s })));
   const [data, setData] = useState<LeaderboardPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);

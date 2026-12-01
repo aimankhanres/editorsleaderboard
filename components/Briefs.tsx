@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PipelinePayload, PipelineTeam } from '@/lib/pipeline';
 import DateRangePicker from './DateRangePicker';
+import { useSharedPeriod } from './SharedPeriod';
 
 // One color per status (by rank in the totals), so a status keeps its color across teams
 const PALETTE = ['#6366f1', '#a855f7', '#f59e0b', '#0ea5e9', '#10b981', '#ef4444', '#ec4899', '#84cc16', '#14b8a6', '#f97316', '#64748b', '#8b5cf6'];
@@ -11,6 +12,8 @@ const cap = (s: string) => s.replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Briefs() {
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  // Same dates as the last screen (components/SharedPeriod)
+  useSharedPeriod(range, s => setRange(s));
   const [data, setData] = useState<PipelinePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);

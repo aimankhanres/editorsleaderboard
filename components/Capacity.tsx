@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { CapacityMember, CapacityPayload, CapacityTeam, Pace } from '@/lib/capacity';
 import { ago, initials } from '@/lib/format';
 import DateRangePicker, { isMonWeek } from './DateRangePicker';
+import { useSharedPeriod } from './SharedPeriod';
 
 const POLL_MS = 5 * 60_000;
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -37,6 +38,12 @@ const fmtMin = (m: number) => (m >= 600 ? `${Math.round(m / 60).toLocaleString()
 export default function Capacity() {
   const [week, setWeek] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
+  // Same dates as the last screen: a Monday-to-Sunday week opens as that week, anything else as a range (92 days at most)
+  useSharedPeriod(range ?? (week ? { from: week, to: addDays(week, 6) } : null), s => {
+    if (isMonWeek(s)) { setRange(null); setWeek(s.from); return; }
+    const days = Math.round((Date.parse(s.to) - Date.parse(s.from)) / 86_400_000) + 1;
+    setRange(days > 92 ? { from: addDays(s.to, -91), to: s.to } : s);
+  });
   const [showIdle, setShowIdle] = useState(false);
   const [data, setData] = useState<CapacityPayload | null>(null);
   const [error, setError] = useState<string | null>(null);

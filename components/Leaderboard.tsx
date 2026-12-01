@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CountUp from './CountUp';
+import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 import { useCan } from './AccessContext';
 import type { EditorRow, LeaderboardPayload, ReviewItem, ReviewKind, TeamBoard } from '@/lib/types';
 import type { MissingReason, MissingTask } from '@/lib/missing';
@@ -70,6 +71,8 @@ export default function Leaderboard() {
   // Meta + Google together: the dashboard no longer splits by channel (the data pipeline still pulls both)
   const channel: ChannelView = 'all';
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  // Same dates as the last screen (components/SharedPeriod)
+  useSharedPeriod(range ?? (month ? wholeMonth(month) : null), s => { if (isWholeMonth(s)) { setRange(null); setMonth(s.from.slice(0, 7)); } else setRange(s); });
   const [, tick] = useState(0);
 
   const setView = (v: View) => {

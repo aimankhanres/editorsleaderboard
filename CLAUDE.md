@@ -137,6 +137,10 @@ Details:
 
 ## Custom date ranges
 
+- One date selection for all screens (`components/SharedPeriod.ts`, sessionStorage per tab): picking dates on any screen
+  carries to the others. Capacity opens a Monday week as that week, other ranges as a range (max 92 days); Bonus opens the
+  month the dates start in.
+
 - `/api/leaderboard?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive) sums spend over exactly those days
   (`store.loadAds`). Rank changes are hidden for custom ranges. The UI has a "Custom…" date picker with presets.
   Only days already synced are available (`dataFrom`/`dataTo` in the payload).
