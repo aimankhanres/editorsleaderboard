@@ -101,7 +101,7 @@ export default function Bonus() {
               {(['all', 'internal', 'agency'] as const).map(k => <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => pickScope(k)}>{k === 'all' ? 'All' : k[0].toUpperCase() + k.slice(1)}</button>)}
             </div>
             <div className="seg small" role="tablist" aria-label="Level">
-              {(['all', 'editor', 'senior', 'lead'] as const).map(k => <button key={k} role="tab" aria-selected={level === k} className={level === k ? 'on' : ''} onClick={() => setLevel(k)}>{k === 'all' ? 'All levels' : TIER_LABEL[k]}s</button>)}
+              {(['all', 'editor', 'senior', 'lead'] as const).map(k => <button key={k} role="tab" aria-selected={level === k} className={level === k ? 'on' : ''} onClick={() => setLevel(k)}>{k === 'all' ? 'All levels' : `${TIER_LABEL[k]}s`}</button>)}
             </div>
             <input className="search" type="search" placeholder="Search name or team" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search people" />
           </section>
