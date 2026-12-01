@@ -36,7 +36,7 @@ type CuTask = {
  * ClickUp is PAUSED (Aiman, Dec 1 2026): the internal ClickUp workspace was blocked by ClickUp, so nothing here calls
  * ClickUp until it's back. Set to false (and redeploy) to resume. Every request to ClickUp goes through cuNet.
  */
-export const CLICKUP_PAUSED = true;
+export const CLICKUP_PAUSED = false;
 export class ClickUpPaused extends Error {}
 function cuNet(url: string, init?: RequestInit): Promise<Response> {
   if (CLICKUP_PAUSED) throw new ClickUpPaused('ClickUp calls are paused');
