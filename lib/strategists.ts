@@ -25,7 +25,7 @@ const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
-  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; newBriefs?: number; iterations?: number; variations?: number; winners: WinnerAd[];
+  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; newBriefs?: number; iterations?: number; variations?: number; perWeek?: number[]; winners: WinnerAd[];
   /** how the spend arrived: from the ad name's pod vs the ClickUp Strategist field */
   podSpend: number; clickupSpend: number;
   /** Editors whose work this strategist's ads were credited to, biggest first */
@@ -49,6 +49,8 @@ export type StrategistPayload = {
   noStrategist: { spend: number; ads: number; briefs: number };
   /** where the ClickUp brief counts come from (list -> briefs), for checking */
   briefLists?: { list: string; n: number }[];
+  /** the weeks behind each row's perWeek counts */
+  briefWeeks?: { from: string; to: string }[];
   briefRows?: { brief: string; name: string; url: string | null; created: string; list: string; kind: string; strategists: string }[];
   /** pod numbers seen in ad names that aren't in the pod list */
   unknownPods: { pod: number; spend: number; ads: number }[];
@@ -295,6 +297,12 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     const l = `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? '?'} (${kind})`;
     briefLists.set(l, (briefLists.get(l) ?? 0) + 1);
   }
+  // Mon–Sun weeks touching the period (first / last may be partial)
+  const createdOf = new Map(cuBriefs.map(t => [t.brief, t.created]));
+  const dow = (d: string) => (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon = 0
+  const weeks: { from: string; to: string }[] = [];
+  for (let w = addDays(pFrom, -dow(pFrom)); w <= pTo; w = addDays(w, 7)) weeks.push({ from: w < pFrom ? pFrom : w, to: addDays(w, 6) > pTo ? pTo : addDays(w, 6) });
+  const weekIndex = (d: string) => weeks.findIndex(w => d >= w.from && d <= w.to);
   // One row's counted ClickUp tasks, for the CSV download (cross-checking against ClickUp)
   const rowPeople = new Set(opts.briefsFor?.split('+') ?? []);
   const briefRows = opts.briefsFor ? cuBriefs.filter(t => (t.strategists ?? []).some(u => rowPeople.has(fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key)))
@@ -302,11 +310,16 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   for (const r of strategists) {
     const u = { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
     for (const k of r.key.split('+')) { const m = briefKeys.get(k); if (m) for (const kind of ['brief', 'iteration', 'variation'] as Kind[]) for (const b of m[kind]) u[kind].add(b); }
-    Object.assign(r, { briefsWithSpend: r.briefs, briefs: new Set([...u.brief, ...u.iteration, ...u.variation]).size, newBriefs: u.brief.size, iterations: u.iteration.size, variations: u.variation.size });
+    const all = new Set([...u.brief, ...u.iteration, ...u.variation]);
+    // Briefs per week (Mon–Sun weeks of the period, by ClickUp created date) — Farwa, Dec 2 2026
+    const perWeek = weeks.map(() => 0);
+    for (const b of all) { const d = createdOf.get(b); if (!d) continue; const w = weekIndex(d); if (w >= 0) perWeek[w]++; }
+    Object.assign(r, { briefsWithSpend: r.briefs, briefs: all.size, newBriefs: u.brief.size, iterations: u.iteration.size, variations: u.variation.size, perWeek });
   }
 
   return {
     ...(briefRows ? { briefRows } : {}),
+    briefWeeks: weeks,
     briefLists: [...briefLists].map(([list, n]) => ({ list, n })).sort((a, b) => b.n - a.n),
     month, range, channel: view, months: months.includes(month) ? months : [month, ...months].sort().reverse(),
     dataFrom: span.from, dataTo: span.to,

@@ -110,6 +110,7 @@ export default function Strategists() {
             </table>
             {!rows.length && <div className="empty">{q ? `Nobody matches “${query}”.` : 'No strategist spend in this period yet.'}</div>}
           </div>
+          {!!data.briefWeeks?.length && <BriefWeeks rows={rows} weeks={data.briefWeeks} />}
           {data.unknownPods.length > 0 && (
             <div className="banner soft">Pods in ad names that aren&apos;t in the pod list (credited through ClickUp instead): {data.unknownPods.slice(0, 8).map(u => `Pod ${u.pod} (${money(u.spend)})`).join(', ')}</div>
           )}
@@ -222,6 +223,38 @@ function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: Stra
         </td></tr>
       )}
     </>
+  );
+}
+
+/** Briefs per strategist per week (ClickUp, by created date) — Farwa, Dec 2 2026 */
+function BriefWeeks({ rows, weeks }: { rows: StrategistRow[]; weeks: { from: string; to: string }[] }) {
+  const list = rows.filter(r => r.briefs > 0).sort((a, b) => b.briefs - a.briefs || a.name.localeCompare(b.name));
+  if (!list.length) return null;
+  const max = Math.max(1, ...list.flatMap(r => r.perWeek ?? []));
+  const label = (w: { from: string; to: string }) => {
+    const f = new Date(`${w.from}T00:00:00Z`), t = new Date(`${w.to}T00:00:00Z`);
+    const m = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return w.from === w.to ? m(f) : `${m(f)}–${f.getUTCMonth() === t.getUTCMonth() ? t.getUTCDate() : m(t)}`;
+  };
+  const days = (w: { from: string; to: string }) => Math.round((Date.parse(w.to) - Date.parse(w.from)) / 864e5) + 1;
+  const fullWeeks = weeks.reduce((a, w) => a + days(w) / 7, 0);
+  const totals = weeks.map((_, i) => list.reduce((a, r) => a + (r.perWeek?.[i] ?? 0), 0));
+  return (
+    <section className="card table-frame bweeks">
+      <div className="sec-h"><h2>Briefs per week</h2><span>ClickUp briefs by the week they were created (new + iterations + variations; resizes not counted)</span></div>
+      <table className="dtable">
+        <thead><tr><th>Strategist</th>{weeks.map(w => <th key={w.from} className="r" title={days(w) < 7 ? `${days(w)}-day week (period edge)` : undefined}>{label(w)}{days(w) < 7 ? '*' : ''}</th>)}<th className="r">Total</th><th className="r" title="Total divided by the number of weeks in the period">Avg / week</th></tr></thead>
+        <tbody>
+          {list.map(r => (
+            <tr key={r.key}><td>{r.name}</td>
+              {(r.perWeek ?? []).map((n, i) => <td key={i} className="r bw-cell" style={{ ['--bw' as string]: n / max }}>{n || <span className="faint">0</span>}</td>)}
+              <td className="r"><b>{r.briefs}</b></td><td className="r">{(r.briefs / fullWeeks).toFixed(1)}</td></tr>
+          ))}
+          <tr className="bw-total"><td>All strategists</td>{totals.map((n, i) => <td key={i} className="r">{n}</td>)}<td className="r"><b>{totals.reduce((a, n) => a + n, 0)}</b></td><td className="r">{(totals.reduce((a, n) => a + n, 0) / fullWeeks).toFixed(1)}</td></tr>
+        </tbody>
+      </table>
+      {weeks.some(w => days(w) < 7) && <p className="cap-foot">* part of a week (the selected dates start or end mid-week). A brief shared by a joint pod counts once on that row; the All strategists line can count a brief twice if two separate rows share it.</p>}
+    </section>
   );
 }
 
