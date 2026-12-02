@@ -103,6 +103,16 @@ Details:
 - Pods: 115 = Arthur Dantas, 116 = Rhed Perez (matched to ClickUp by name). Karen Hardwick is not a strategist (her
   ClickUp Strategist entries are ignored; Pod 998 removed, like Pod 999 Auto Bot).
 
+## Strategist brief counts from ClickUp (Farwa, Dec 2 2026)
+
+- The Strategists "Briefs" column (and the podium "N briefs") = ClickUp tasks whose Strategist field is that person,
+  created in the selected dates, one per brief (same Brief ID / "#103_W2" name once; resize `_r<ID>` and Cross Launch
+  copies excluded) — `store.strategistBriefTasks`. Joint pod rows count either person's briefs once.
+- Split in the expanded row: new briefs, Iterations (list name has "iteration"), Variations ("variation"/"variant"/"resiz").
+  `briefsWithSpend` keeps the old count (briefs that had ad spend in the period). `&briefs=<row key>` downloads the
+  counted tasks as CSV for checking in ClickUp.
+- 2nd place colour is green (`--silver` in globals.css, name kept).
+
 ## Team boards follow the task's ClickUp list (Nov 30 2026)
 
 - `lib/teams.ts teamForCredit`: a task counts on the team whose ClickUp list it is in. Someone on an internal team who did
