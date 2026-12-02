@@ -25,7 +25,7 @@ const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
-  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; iterations?: number; variations?: number; winners: WinnerAd[];
+  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; newBriefs?: number; iterations?: number; variations?: number; winners: WinnerAd[];
   /** how the spend arrived: from the ad name's pod vs the ClickUp Strategist field */
   podSpend: number; clickupSpend: number;
   /** Editors whose work this strategist's ads were credited to, biggest first */
@@ -302,7 +302,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   for (const r of strategists) {
     const u = { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
     for (const k of r.key.split('+')) { const m = briefKeys.get(k); if (m) for (const kind of ['brief', 'iteration', 'variation'] as Kind[]) for (const b of m[kind]) u[kind].add(b); }
-    Object.assign(r, { briefsWithSpend: r.briefs, briefs: u.brief.size, iterations: u.iteration.size, variations: u.variation.size });
+    Object.assign(r, { briefsWithSpend: r.briefs, briefs: new Set([...u.brief, ...u.iteration, ...u.variation]).size, newBriefs: u.brief.size, iterations: u.iteration.size, variations: u.variation.size });
   }
 
   return {
