@@ -25,7 +25,7 @@ const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
-  spend: number; share: number; ads: number; briefs: number; winners: WinnerAd[];
+  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; winners: WinnerAd[];
   /** how the spend arrived: from the ad name's pod vs the ClickUp Strategist field */
   podSpend: number; clickupSpend: number;
   /** Editors whose work this strategist's ads were credited to, biggest first */
@@ -47,6 +47,8 @@ export type StrategistPayload = {
   /** kept for the UI: spend credited to editors in the same period */
   attributed: number;
   noStrategist: { spend: number; ads: number; briefs: number };
+  /** where the ClickUp brief counts come from (list -> briefs), for checking */
+  briefLists?: { list: string; n: number }[];
   /** pod numbers seen in ad names that aren't in the pod list */
   unknownPods: { pod: number; spend: number; ads: number }[];
   strategists: StrategistRow[]; winnerSpend: number; superWinnerSpend: number;
@@ -269,7 +271,30 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
     topBriefs: [...a.briefs].map(([briefId, b]) => ({ briefId, ...b, spend: round2(b.spend) })).sort((x, y) => y.spend - x.spend).slice(0, 25),
   })).sort((x, y) => y.spend - x.spend || x.name.localeCompare(y.name));
 
+  /*
+   * Brief count from ClickUp (Farwa, Dec 2 2026): briefs whose ClickUp Strategist is this person, created in the
+   * period, each brief once (store.strategistBriefTasks). A joint pod row counts briefs of either person once.
+   * The old count (briefs that had ad spend in the period) stays as briefsWithSpend.
+   */
+  const pFrom = range?.from ?? `${month}-01`, pTo = range?.to ?? addDays(`${nextMonth(month)}-01`, -1);
+  const cuBriefs = await store.strategistBriefTasks(pFrom, pTo, cfg.timezone);
+  const briefKeys = new Map<string, Set<string>>(); // person key -> brief keys
+  const briefLists = new Map<string, number>();
+  for (const t of cuBriefs) {
+    const people = [...new Set((t.strategists ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key))].filter(k => !NOT_STRATEGISTS.has(k));
+    if (!people.length) continue;
+    for (const k of people) { const set = briefKeys.get(k) ?? new Set<string>(); set.add(t.brief); briefKeys.set(k, set); }
+    const l = `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? '?'}`;
+    briefLists.set(l, (briefLists.get(l) ?? 0) + 1);
+  }
+  for (const r of strategists) {
+    const u = new Set<string>();
+    for (const k of r.key.split('+')) for (const b of briefKeys.get(k) ?? []) u.add(b);
+    Object.assign(r, { briefsWithSpend: r.briefs, briefs: u.size });
+  }
+
   return {
+    briefLists: [...briefLists].map(([list, n]) => ({ list, n })).sort((a, b) => b.n - a.n),
     month, range, channel: view, months: months.includes(month) ? months : [month, ...months].sort().reverse(),
     dataFrom: span.from, dataTo: span.to,
     total: round2(total), withStrategist: round2(withStrategist), byPod: round2(byPod), byClickUp: round2(byClickUp),

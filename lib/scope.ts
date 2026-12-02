@@ -81,7 +81,7 @@ export function scopeStrategists(p: StrategistPayload, a: Access): StrategistPay
     ...p,
     strategists: rows.map(r => ({ ...r, share: mine ? r.spend / mine : 0 })),
     total: mine, withStrategist: mine, byPod: sum(r => r.podSpend), byClickUp: sum(r => r.clickupSpend), attributed: mine,
-    noStrategist: { spend: 0, ads: 0, briefs: 0 }, unknownPods: [],
+    noStrategist: { spend: 0, ads: 0, briefs: 0 }, unknownPods: [], briefLists: undefined,
   };
 }
 

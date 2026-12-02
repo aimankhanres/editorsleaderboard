@@ -258,6 +258,25 @@ export async function originalStrategists(briefIds: string[]): Promise<Map<strin
 }
 
 /** Assets each editor finished in [from, toExclusive) (in `tz`), by board, videos vs statics */
+/**
+ * Briefs in ClickUp with a Strategist, created in a period (Farwa, Dec 2 2026: count briefs from ClickUp, not from ads).
+ * One row per brief: copies of the same brief (same Brief ID, or the same "#103_W2" internal name) count once; resize
+ * tasks ("…_rCIN-102186…") and "Cross Launch" copies are not briefs.
+ */
+export async function strategistBriefTasks(from: string, toInclusive: string, tz: string) {
+  await ensureTaskTables();
+  return q<{ brief: string; name: string; list_name: string | null; workspace: string; strategists: { id: number; name: string }[] }>(
+    `SELECT DISTINCT ON (brief) brief, name, list_name, workspace, strategists FROM (
+       SELECT COALESCE(NULLIF(upper(brief_id), ''), substring(name from '^\\s*(#[0-9]+(?:_W[0-9]+)?)'), task_id) AS brief,
+              name, list_name, workspace, strategists, created_at
+         FROM cu_tasks
+        WHERE jsonb_array_length(strategists) > 0
+          AND (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date
+          AND name !~* '_r(OO|AOG|CIN)[-_ ]?[0-9]{4,}'
+          AND name !~* 'cross[ -]?launch'
+     ) t ORDER BY brief, (workspace = 'resilia') DESC, created_at`, [tz, from, toInclusive]);
+}
+
 export async function assetsDone(from: string, toExclusive: string, tz: string) {
   await ensureTaskTables();
   return q<{ uid: string; list_id: string | null; workspace: string | null; product: string | null; name: string; statics: number; videos: number; minutes: number }>(
