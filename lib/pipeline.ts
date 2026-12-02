@@ -22,6 +22,8 @@ export type PipelineTeam = {
   /** finished-edit capacity of the team for one week (null = can't be measured, e.g. agency) */
   weekCapacity: number | null; weeksQueued: number | null;
   oldestDays: number | null; stale: number;
+  /** the queue split by ClickUp Strategist (joint row for two), each with its statuses: where each strategist's briefs are now */
+  byStrategist: { key: string; name: string; queue: number; statuses: { status: string; n: number }[] }[];
 };
 export type PipelinePayload = {
   from: string; to: string; today: string; teams: PipelineTeam[];
@@ -133,7 +135,7 @@ export async function buildPipeline(opts: { from?: string | null; to?: string | 
       const c = capBy.get(id);
       const wc = c && c.measured && c.tracked > 0 ? c.weekCapacity : null;
       t = { id, name: team?.name ?? id, group: team?.group ?? '', queue: 0, waiting: 0, withEditor: 0, statuses: [], createdInPeriod: 0,
-        deliveredInPeriod: 0, weekCapacity: wc, weeksQueued: null, oldestDays: null, stale: 0 };
+        deliveredInPeriod: 0, weekCapacity: wc, weeksQueued: null, oldestDays: null, stale: 0, byStrategist: [] };
       acc.set(id, t);
     }
     return t;
@@ -158,6 +160,29 @@ export async function buildPipeline(opts: { from?: string | null; to?: string | 
     const board = boardOf({ listId: r.list_id, workspace: r.workspace, product: r.product, name: r.name });
     if (board) get(board).stale += r.n;
   }
+  // Queue by strategist and status (same open-queue rule and tasks as above, so each team's rows add up to its queue)
+  const qs = await q<{ list_id: string | null; workspace: string; product: string | null; name: string; status: string | null;
+    strategists: { id: number; name: string }[]; n: number }>(
+    `SELECT list_id, workspace, product, min(name) AS name, lower(status) AS status, strategists, COUNT(*)::int AS n FROM cu_tasks
+      WHERE ((workspace = 'resilia' AND list_id = ANY($1::text[])) OR workspace = 'agency')
+        AND delivered IS NULL AND closed_at IS NULL AND COALESCE(status_type, '') NOT IN ('closed', 'done') AND COALESCE(status, '') !~* $2
+      GROUP BY 1, 2, 3, 5, 6`, [PIPELINE_LISTS, NOT_BRIEFS]);
+  const usersKv = await kvGet<{ users: { id: number; name: string; hash: string | null }[] }>('cu_users');
+  const fromClickUp = makeFromClickUp(usersKv);
+  for (const r of qs) {
+    const board = boardOf({ listId: r.list_id, workspace: r.workspace, product: r.product, name: r.name });
+    if (!board) continue;
+    const t = get(board);
+    const people = peopleOf(fromClickUp, r.strategists);
+    const who = people.length ? joint(people) : { key: NO_STRATEGIST, name: 'No strategist' };
+    let row = t.byStrategist.find(x => x.key === who.key);
+    if (!row) { row = { key: who.key, name: who.name, queue: 0, statuses: [] }; t.byStrategist.push(row); }
+    row.queue += r.n;
+    const st = r.status ?? 'no status';
+    const e = row.statuses.find(x => x.status === st);
+    if (e) e.n += r.n; else row.statuses.push({ status: st, n: r.n });
+  }
+  for (const t of acc.values()) t.byStrategist.sort((a, b) => Number(a.key === NO_STRATEGIST) - Number(b.key === NO_STRATEGIST) || b.queue - a.queue || a.name.localeCompare(b.name));
   // Every team with a board appears, even with nothing queued
   for (const team of TEAMS) get(team.id);
   const teams = [...acc.values()].map(t => ({

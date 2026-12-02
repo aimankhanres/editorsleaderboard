@@ -141,6 +141,7 @@ function Section({ title, teams, color, open, setOpen }: { title: string; teams:
                           ))}
                         </div>
                       ) : <p className="muted">Nothing in the queue.</p>}
+                      {t.byStrategist.length > 0 && <StrategistStatus team={t} color={color} />}
                     </td></tr>
                   )}
                 </FragmentRow>
@@ -258,5 +259,33 @@ function BriefBreakdownView({ data, scope }: { data: PipelinePayload; scope: Sco
         </table>
       </div>
     </>
+  );
+}
+
+/** Inside an open team: one row per strategist, one column per status of the team's queue (where their briefs are now) */
+function StrategistStatus({ team, color }: { team: PipelineTeam; color: (s: string) => string }) {
+  const cols = team.statuses.map(s => s.status);
+  return (
+    <div className="strat-status">
+      <div className="strat-status-h">Queue by strategist <span className="faint">· where each strategist&apos;s briefs are now</span></div>
+      <div className="table-frame">
+        <table className="dtable compact">
+          <thead><tr><th>Strategist</th><th className="r">In queue</th><th style={{ minWidth: 140 }}>By status</th>
+            {cols.map(c => <th key={c} className="r"><span className="dot" style={{ background: color(c) }} /> {cap(c)}</th>)}</tr></thead>
+          <tbody>
+            {team.byStrategist.map(r => (
+              <tr key={r.key}>
+                <td className="nowrap">{r.key === 'none' ? <span className="muted">No strategist</span> : <b>{r.name}</b>}</td>
+                <td className="r"><b>{r.queue}</b></td>
+                <td><div className="pipe" title={r.statuses.map(s => `${cap(s.status)}: ${s.n}`).join('\n')}>
+                  {cols.map(c => { const n = r.statuses.find(s => s.status === c)?.n ?? 0; return n ? <i key={c} style={{ width: `${(n / r.queue) * 100}%`, background: color(c) }} /> : null; })}
+                </div></td>
+                {cols.map(c => { const n = r.statuses.find(s => s.status === c)?.n ?? 0; return <td key={c} className="r">{n || <span className="faint">0</span>}</td>; })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

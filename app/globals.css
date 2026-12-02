@@ -832,3 +832,8 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 /* Briefs by team & strategist */
 .dtable .dsub-row td { background: var(--soft); font-size: 13.5px; }
 .dtable .total-row td { border-top: 2px solid var(--line); font-weight: 650; background: var(--soft); }
+.strat-status { margin-top: 14px; }
+.strat-status-h { font-weight: 650; font-size: 13.5px; margin: 0 0 8px; }
+.strat-status .table-frame { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.dtable.compact td, .dtable.compact th { padding: 7px 10px; font-size: 13px; }
+.dtable.compact .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
