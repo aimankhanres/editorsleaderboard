@@ -277,6 +277,29 @@ export async function strategistBriefTasks(from: string, toInclusive: string, tz
      ) t ORDER BY brief, (workspace = 'resilia') DESC, created_at`, [tz, from, toInclusive]);
 }
 
+/**
+ * Briefs created in a period, for the Briefs screen's team / strategist breakdown. Same rules as strategistBriefTasks
+ * (one row per brief, resizes and Cross Launch copies left out), but tasks with no Strategist are included too.
+ */
+export async function briefTasks(from: string, toInclusive: string, tz: string) {
+  await ensureTaskTables();
+  return q<{ brief: string; name: string; url: string | null; created: string; list_id: string | null; list_name: string | null;
+    workspace: string; product: string | null; strategists: { id: number; name: string }[]; funnel: string | null;
+    delivered: boolean; queued: boolean }>(
+    `SELECT DISTINCT ON (brief) brief, name, url, to_char(created_at AT TIME ZONE $1, 'YYYY-MM-DD') AS created, list_id, list_name,
+            workspace, product, strategists, funnel, delivered, queued FROM (
+       SELECT COALESCE(NULLIF(upper(brief_id), ''), substring(name from '^\\s*(#[0-9]+(?:_W[0-9]+)?)'), task_id) AS brief,
+              name, url, list_id, list_name, workspace, product, strategists, upper(funnel) AS funnel, created_at,
+              (delivered IS NOT NULL OR COALESCE(status, '') ~* 'delivered') AS delivered,
+              (delivered IS NULL AND closed_at IS NULL AND COALESCE(status_type, '') NOT IN ('closed', 'done')
+                AND COALESCE(status, '') !~* '(shelved|ideas?|delivered)\\y') AS queued
+         FROM cu_tasks
+        WHERE (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date
+          AND name !~* '_r(OO|AOG|CIN)[-_ ]?[0-9]{4,}'
+          AND name !~* 'cross[ -]?launch'
+     ) t ORDER BY brief, (workspace = 'resilia') DESC, created_at`, [tz, from, toInclusive]);
+}
+
 export async function assetsDone(from: string, toExclusive: string, tz: string) {
   await ensureTaskTables();
   return q<{ uid: string; list_id: string | null; workspace: string | null; product: string | null; name: string; statics: number; videos: number; minutes: number }>(
@@ -429,6 +452,7 @@ const TASK_DDL = [
   `ALTER TABLE cu_tasks ADD COLUMN IF NOT EXISTS revisions integer`,
   `ALTER TABLE cu_tasks ADD COLUMN IF NOT EXISTS status_time jsonb`,
   `ALTER TABLE cu_tasks ADD COLUMN IF NOT EXISTS status_time_at timestamptz`,
+  `ALTER TABLE cu_tasks ADD COLUMN IF NOT EXISTS funnel text`,
   `CREATE TABLE IF NOT EXISTS frame_media ( frame_url text PRIMARY KEY, kind text NOT NULL, file_id text, seconds numeric(10,3), media_type text, name text, error text, checked_at timestamptz NOT NULL DEFAULT now() )`,
 ];
 export async function ensureTaskTables(): Promise<void> {
@@ -436,7 +460,7 @@ export async function ensureTaskTables(): Promise<void> {
   // The DDL takes table locks (ALTER TABLE), which queue behind a running sync and then block every read. So only run
   // it when something is actually missing: check for the newest column and table first (a plain catalog read).
   const have = await q<{ n: number }>(
-    `SELECT (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'cu_tasks' AND column_name = 'status_time_at')
+    `SELECT (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'cu_tasks' AND column_name = 'funnel')
           + (SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN ('frame_media', 'kv')) AS n`);
   if (Number(have[0]?.n) < 3) for (const stmt of TASK_DDL) await q(stmt);
   tasksSchemaReady = true;
@@ -462,23 +486,23 @@ export async function upsertCuTasks(tasks: MirrorRow[]): Promise<void> {
       strategists: t.strategists, strategist_ids: t.strategists.map(e => e.id), senior_ids: t.seniors.map(e => e.id),
       brief_id: t.briefId, edit_done: ts(t.editDone), delivered: ts(t.delivered), assigned: ts(t.assigned),
       created_at: ts(t.created), updated_at: ts(t.updated), closed_at: ts(t.closed),
-      sizes: t.sizes, format: t.format, product: t.product, team: t.team, frame_url: t.frameUrl, revisions: t.revisions,
+      sizes: t.sizes, format: t.format, product: t.product, team: t.team, frame_url: t.frameUrl, revisions: t.revisions, funnel: t.funnel,
     }));
     await q(
       `INSERT INTO cu_tasks (task_id, workspace, name, url, list_id, list_name, status, status_type, editors, editor_ids,
                              strategists, strategist_ids, senior_ids, brief_id, edit_done, delivered, assigned,
-                             created_at, updated_at, closed_at, sizes, format, product, team, frame_url, revisions, mirrored_at)
+                             created_at, updated_at, closed_at, sizes, format, product, team, frame_url, revisions, funnel, mirrored_at)
        SELECT task_id, workspace, name, url, list_id, list_name, status, status_type, editors,
               ARRAY(SELECT jsonb_array_elements_text(editor_ids)::bigint), strategists,
               ARRAY(SELECT jsonb_array_elements_text(strategist_ids)::bigint),
               ARRAY(SELECT jsonb_array_elements_text(senior_ids)::bigint), brief_id,
               edit_done, delivered, assigned, created_at, updated_at, closed_at,
-              ARRAY(SELECT jsonb_array_elements_text(sizes)), format, product, team, frame_url, revisions, now()
+              ARRAY(SELECT jsonb_array_elements_text(sizes)), format, product, team, frame_url, revisions, funnel, now()
          FROM jsonb_to_recordset($1::jsonb) AS x(task_id text, workspace text, name text, url text, list_id text,
               list_name text, status text, status_type text, editors jsonb, editor_ids jsonb, strategists jsonb,
               strategist_ids jsonb, senior_ids jsonb, brief_id text, edit_done timestamptz, delivered timestamptz,
               assigned timestamptz, created_at timestamptz, updated_at timestamptz, closed_at timestamptz,
-              sizes jsonb, format text, product text, team text, frame_url text, revisions integer)
+              sizes jsonb, format text, product text, team text, frame_url text, revisions integer, funnel text)
        ON CONFLICT (task_id) DO UPDATE SET workspace = EXCLUDED.workspace, name = EXCLUDED.name, url = EXCLUDED.url,
          list_id = EXCLUDED.list_id, list_name = EXCLUDED.list_name, status = EXCLUDED.status,
          status_type = EXCLUDED.status_type, editors = EXCLUDED.editors, editor_ids = EXCLUDED.editor_ids,
@@ -486,7 +510,7 @@ export async function upsertCuTasks(tasks: MirrorRow[]): Promise<void> {
          brief_id = EXCLUDED.brief_id, edit_done = EXCLUDED.edit_done, delivered = EXCLUDED.delivered,
          assigned = EXCLUDED.assigned, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
          closed_at = EXCLUDED.closed_at, sizes = EXCLUDED.sizes, format = EXCLUDED.format, product = EXCLUDED.product,
-         team = EXCLUDED.team, frame_url = EXCLUDED.frame_url, revisions = EXCLUDED.revisions, mirrored_at = now()`,
+         team = EXCLUDED.team, frame_url = EXCLUDED.frame_url, revisions = EXCLUDED.revisions, funnel = EXCLUDED.funnel, mirrored_at = now()`,
       [JSON.stringify(payload)],
     );
   }

@@ -64,13 +64,30 @@ export type StrategistPayload = {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const PRODUCT: Record<string, string> = { OO: 'Oregano', AOG: 'Garlic', CIN: 'Cinnamon' };
 
-type Who = { key: string; name: string; group: string; active: boolean };
+export type Who = { key: string; name: string; group: string; active: boolean };
 const fromPod = (s: Strategist): Who => ({ key: s.key, name: s.name, group: s.group, active: s.active });
 /** Two or more people credited together (a shared pod, or two Strategists on a task): ONE joint row with the full amount */
-const joint = (ws: Who[]): Who => {
+export const joint = (ws: Who[]): Who => {
   const u = [...new Map(ws.map(w => [w.key, w])).values()].sort((a, b) => a.name.localeCompare(b.name));
   return u.length === 1 ? u[0] : { key: u.map(w => w.key).join('+'), name: u.map(w => w.name).join(' / '), group: u[0].group, active: u.every(w => w.active) };
 };
+
+// Not strategists: placeholder / admin names that appear in the ClickUp Strategist field (Farwa, Dec 1 2026)
+export const NOT_STRATEGISTS = new Set(['p:karen-hardwick']);
+/** A ClickUp Strategist user -> the pod person with that email (kv `cu_users` hashes), else the same full name, else their own row */
+export function makeFromClickUp(usersKv: { users: { id: number; name: string; hash: string | null }[] } | null) {
+  const emailOf = new Map((usersKv?.users ?? []).map(u => [`u:${u.id}`, u.hash]));
+  const norm = (n: string) => n.normalize('NFD').replace(/[^a-zA-Z ]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const byName = new Map(Object.values(PEOPLE).map(p => [norm(p.name), p]));
+  return (e: Pick<EditorRef, 'key' | 'name'>): Who => {
+    const p = PERSON_BY_EMAIL.get(emailOf.get(e.key) ?? '') ?? byName.get(norm(e.name));
+    return p ? fromPod(p) : { key: e.key, name: e.name, group: 'ClickUp only', active: true };
+  };
+}
+/** The people on a task's Strategist field, as dashboard rows (placeholders dropped, each person once) */
+export function peopleOf(fromClickUp: ReturnType<typeof makeFromClickUp>, users: { id: number; name: string }[] | null | undefined): Who[] {
+  return [...new Map((users ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name })).filter(w => !NOT_STRATEGISTS.has(w.key)).map(w => [w.key, w])).values()];
+}
 
 export async function buildStrategists(month: string, view: ChannelView = 'meta', range: { from: string; to: string } | null = null,
   opts: { agency?: boolean; adsFor?: string; briefsFor?: string } = {}): Promise<StrategistPayload> {
@@ -86,17 +103,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   // never the resize task's own Strategist field
   const originalOf = (taskName: string | null | undefined) => taskName?.match(/_r((?:OO|AOG|CIN)-\d{4,})/i)?.[1]?.toUpperCase() ?? null;
   const originals = await store.originalStrategists([...new Set([...briefs.values()].map(b => originalOf(b.taskName)).filter((x): x is string => !!x))]);
-  const emailOf = new Map((usersKv?.users ?? []).map(u => [`u:${u.id}`, u.hash]));
-  // A ClickUp Strategist user -> the pod person with that email, else their own row
-  const norm = (n: string) => n.normalize('NFD').replace(/[^a-zA-Z ]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const byName = new Map(Object.values(PEOPLE).map(p => [norm(p.name), p]));
-  // Not strategists: placeholder / admin names that appear in the ClickUp Strategist field (Farwa, Dec 1 2026)
-  const NOT_STRATEGISTS = new Set(['p:karen-hardwick']);
-  const fromClickUp = (e: EditorRef): Who => {
-    // by email hash, else by the same full name (some people use a different email in ClickUp)
-    const p = PERSON_BY_EMAIL.get(emailOf.get(e.key) ?? '') ?? byName.get(norm(e.name));
-    return p ? fromPod(p) : { key: e.key, name: e.name, group: 'ClickUp only', active: true };
-  };
+  const fromClickUp = makeFromClickUp(usersKv);
   const podsOf = new Map<string, Set<number>>();
   for (const [n, ps] of Object.entries(PODS)) { const k = joint(ps.map(fromPod)).key; podsOf.set(k, (podsOf.get(k) ?? new Set()).add(Number(n))); }
 
@@ -297,7 +304,7 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   };
   const briefLists = new Map<string, number>();
   for (const t of cuBriefs) {
-    const people = [...new Map((t.strategists ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null })).filter(w => !NOT_STRATEGISTS.has(w.key)).map(w => [w.key, w])).values()];
+    const people = peopleOf(fromClickUp, t.strategists);
     if (!people.length) continue;
     const kind = kindOf(t.list_name);
     const jk = joint(people).key;

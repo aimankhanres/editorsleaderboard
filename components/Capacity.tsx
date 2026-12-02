@@ -226,6 +226,7 @@ export default function Capacity() {
           )}
 
 
+          {!picked && !q && <TeamSummary teams={(data.teams ?? []).filter(inSel)} period={period} current={data.current} />}
           {teams.map(t => <TeamCard key={`${t.id}-${data.week}`} team={t} data={data} forceOpen={!!q} />)}
           {!teams.length && <div className="empty">Nobody matches “{query}”.</div>}
 
@@ -390,5 +391,48 @@ function KpiRules({ rules }: { rules: CapacityPayload['kpiRules'] }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** One line per team: edits vs capacity in the period, and the open queue vs one week of capacity (over / under) */
+function TeamSummary({ teams, period, current }: { teams: CapacityTeam[]; period: string; current: boolean }) {
+  if (teams.length < 2) return null;
+  const status = (t: CapacityTeam) => {
+    if (!t.measured || !t.weekCapacity) return { label: 'Not measured', cls: '' };
+    const wk = t.open / t.weekCapacity;
+    return wk > 1 ? { label: `Over capacity · ${wk.toFixed(1)} wk queued`, cls: 'hi' } : wk < 0.4 ? { label: `Under-loaded · ${wk.toFixed(1)} wk queued`, cls: 'lo' } : { label: `OK · ${wk.toFixed(1)} wk queued`, cls: 'ok' };
+  };
+  return (
+    <>
+      <div className="sec-h"><h2>Capacity by team</h2><span>edits {period} vs KPI, and each team&apos;s queue vs one week of capacity</span></div>
+      <div className="card table-frame">
+        <table className="dtable">
+          <thead><tr><th>Team</th><th className="r">Editors</th><th className="r">Edits done</th><th className="r">Capacity</th><th className="r">% of capacity</th>
+            {current && <th className="r">Vs pace</th>}<th className="r">Behind pace</th><th className="r">In queue</th><th className="r">Week capacity</th><th className="r">Backlog</th><th>Status</th></tr></thead>
+          <tbody>
+            {teams.map(t => {
+              const st = status(t);
+              const m = t.measured;
+              const dash = <span className="faint">—</span>;
+              return (
+                <tr key={t.id}>
+                  <td className="nowrap"><b>{t.name}</b></td>
+                  <td className="r">{m ? t.tracked : t.members.length}</td>
+                  <td className="r">{m ? t.done : dash}</td>
+                  <td className="r">{m ? t.target : dash}</td>
+                  <td className="r">{m && t.target ? `${pct(t.done, t.target)}%` : dash}</td>
+                  {current && <td className="r">{m ? `${t.done >= t.expected ? '+' : ''}${t.done - t.expected}` : dash}</td>}
+                  <td className="r">{m ? (t.behind ? <span className="pill-n warn">{t.behind}</span> : <span className="faint">0</span>) : dash}</td>
+                  <td className="r">{m ? t.open : dash}</td>
+                  <td className="r">{m ? t.weekCapacity : dash}</td>
+                  <td className="r">{m ? (t.backlog ? `+${t.backlog}` : <span className="faint">0</span>) : dash}</td>
+                  <td className="nowrap">{st.cls ? <span className={`weeks ${st.cls}`}>{st.label}</span> : <span className="faint">{st.label}</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

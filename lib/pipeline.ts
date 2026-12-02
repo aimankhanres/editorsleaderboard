@@ -9,7 +9,9 @@ import { addDays, todayIn } from './dates';
 import { PIPELINE_LISTS } from './clickup';
 import { TEAMS, boardOf } from './teams';
 import { CAPACITY_TZ, buildCapacity, mondayOf } from './capacity';
-import { ensureTaskTables } from './store';
+import { briefTasks, ensureTaskTables, kvGet } from './store';
+import { cfg } from './config';
+import { joint, makeFromClickUp, peopleOf } from './strategists';
 
 export type PipelineTeam = {
   id: string; name: string; group: string;
@@ -26,7 +28,67 @@ export type PipelinePayload = {
   totals: { queue: number; waiting: number; withEditor: number; created: number; delivered: number };
   statusOrder: string[];
   mirror: { pipelineSynced: boolean; agencySynced: boolean };
+  /** Briefs created in the dates, by team (the board the task is on) and strategist (ClickUp Strategist field) */
+  breakdown: BriefBreakdown;
 };
+
+export type BriefCounts = {
+  briefs: number; newBriefs: number; iterations: number; variations: number;
+  tof: number; mof: number; bof: number; noFunnel: number;
+  /** of these briefs: delivered so far / still in the queue now */
+  delivered: number; queued: number;
+};
+export type BriefStrategist = BriefCounts & { key: string; name: string };
+export type BriefTeam = BriefCounts & { id: string; name: string; group: string; strategists: BriefStrategist[] };
+export type BriefBreakdown = { from: string; to: string; weeks: number; teams: BriefTeam[]; totals: BriefCounts };
+
+const zero = (): BriefCounts => ({ briefs: 0, newBriefs: 0, iterations: 0, variations: 0, tof: 0, mof: 0, bof: 0, noFunnel: 0, delivered: 0, queued: 0 });
+/** New brief vs iteration / variation, by the ClickUp list name (same rule as the Strategists screen) */
+const kindOf = (list: string | null) => (/iteration/i.test(list ?? '') ? 'iterations' : /variation|variant|resiz/i.test(list ?? '') ? 'variations' : 'newBriefs');
+export const NO_STRATEGIST = 'none';
+export const OTHER_LISTS = 'other';
+
+/**
+ * Briefs created from `from` to `to`: one per brief (resizes and Cross Launch copies left out, like the Strategists
+ * screen). Team = the board of the ClickUp list the brief is in (agency: <product> Agency), else "Other lists".
+ * A brief with two strategists counts once, on their joint row ("A / B"); none = "No strategist".
+ */
+export async function buildBriefBreakdown(from: string, to: string): Promise<BriefBreakdown> {
+  const [tasks, usersKv] = await Promise.all([
+    briefTasks(from, to, cfg.timezone),
+    kvGet<{ users: { id: number; name: string; hash: string | null }[] }>('cu_users'),
+  ]);
+  const fromClickUp = makeFromClickUp(usersKv);
+  const teams = new Map<string, BriefTeam>();
+  const totals = zero();
+  const bump = (c: BriefCounts, t: (typeof tasks)[number]) => {
+    c.briefs++; c[kindOf(t.list_name)]++;
+    const f = t.funnel === 'TOF' ? 'tof' : t.funnel === 'MOF' ? 'mof' : t.funnel === 'BOF' ? 'bof' : 'noFunnel';
+    c[f]++;
+    if (t.delivered) c.delivered++;
+    if (t.queued) c.queued++;
+  };
+  for (const t of tasks) {
+    const board = boardOf({ listId: t.list_id, workspace: t.workspace, product: t.product, name: t.name }) ?? OTHER_LISTS;
+    let team = teams.get(board);
+    if (!team) {
+      const def = TEAMS.find(x => x.id === board);
+      team = { id: board, name: def?.name ?? 'Other lists', group: def?.group ?? 'Other', strategists: [], ...zero() };
+      teams.set(board, team);
+    }
+    const people = peopleOf(fromClickUp, t.strategists);
+    const who = people.length ? joint(people) : { key: NO_STRATEGIST, name: 'No strategist' };
+    let row = team.strategists.find(r => r.key === who.key);
+    if (!row) { row = { key: who.key, name: who.name, ...zero() }; team.strategists.push(row); }
+    bump(row, t); bump(team, t); bump(totals, t);
+  }
+  const order = (id: string) => { const i = TEAMS.findIndex(x => x.id === id); return i < 0 ? 999 : i; };
+  const out = [...teams.values()]
+    .map(t => ({ ...t, strategists: t.strategists.sort((a, b) => Number(a.key === NO_STRATEGIST) - Number(b.key === NO_STRATEGIST) || b.briefs - a.briefs || a.name.localeCompare(b.name)) }))
+    .sort((a, b) => order(a.id) - order(b.id));
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5) + 1;
+  return { from, to, weeks: Math.round((days / 7) * 10) / 10, teams: out, totals };
+}
 
 const STALE_DAYS = 60;
 /** Statuses that are never in the queue: ideas, not briefs in production ("Shelved Ideas", "High Intent Ideas"), and
@@ -103,6 +165,7 @@ export async function buildPipeline(opts: { from?: string | null; to?: string | 
     weeksQueued: t.weekCapacity ? Math.round((t.queue / t.weekCapacity) * 10) / 10 : null,
   })).sort((a, b) => TEAMS.findIndex(x => x.id === a.id) - TEAMS.findIndex(x => x.id === b.id));
   const sum = (f: (t: PipelineTeam) => number) => teams.reduce((a, t) => a + f(t), 0);
+  const breakdown = await buildBriefBreakdown(from, to);
   const kv = await q<{ key: string; since: string | null }>(`SELECT key, value->>'since' AS since FROM kv WHERE key IN ('tasks_sync_pipeline', 'tasks_sync_agency')`);
   const synced = (k: string) => Number(kv.find(x => x.key === k)?.since ?? 0) > 0;
   return {
@@ -110,5 +173,6 @@ export async function buildPipeline(opts: { from?: string | null; to?: string | 
     totals: { queue: sum(t => t.queue), waiting: sum(t => t.waiting), withEditor: sum(t => t.withEditor), created: sum(t => t.createdInPeriod), delivered: sum(t => t.deliveredInPeriod) },
     statusOrder: [...statusTotals].sort((a, b) => b[1] - a[1]).map(([s]) => s),
     mirror: { pipelineSynced: synced('tasks_sync_pipeline'), agencySynced: synced('tasks_sync_agency') },
+    breakdown,
   };
 }

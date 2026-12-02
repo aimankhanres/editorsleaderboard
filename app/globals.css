@@ -829,3 +829,6 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 .bweeks .sec-h { padding: 14px 16px 6px; }
 .bweeks .bw-cell { background: color-mix(in srgb, var(--up) calc(var(--bw, 0) * 38%), transparent); font-variant-numeric: tabular-nums; }
 .bweeks .bw-total td { border-top: 1px solid var(--line); font-weight: 600; }
+/* Briefs by team & strategist */
+.dtable .dsub-row td { background: var(--soft); font-size: 13.5px; }
+.dtable .total-row td { border-top: 2px solid var(--line); font-weight: 650; background: var(--soft); }

@@ -309,6 +309,8 @@ export type MirroredTask = {
   created: number | null; updated: number | null; closed: number | null;
   /** "Size" labels (Static 4x5, Vertical 9x16 …), "Video Format/Style", "Product (SKU)", agency "Team", Frame link */
   sizes: string[]; format: string | null; product: string | null; team: string | null; frameUrl: string | null;
+  /** "Funnel" dropdown: TOF / MOF / BOF */
+  funnel: string | null;
   /** "Total Revisions" (Resilia) / "Total Revision Count" (agency) */
   revisions: number | null;
 };
@@ -362,6 +364,7 @@ function mirror(t: CuTaskFull, workspace: Workspace): MirroredTask {
     format: optionNames(byName('video format/style'))[0] ?? null,
     product: optionNames(byName('product (sku)'))[0] ?? null,
     team: optionNames(byName('team'))[0] ?? null,
+    funnel: (f => (f ? f.toUpperCase() : null))(optionNames(byName('funnel'))[0] ?? null),
     frameUrl: typeof frame === 'string' && frame.trim() ? frame.trim() : null,
     revisions: (v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)))((byName('total revisions') ?? byName('total revision count'))?.value),
   };

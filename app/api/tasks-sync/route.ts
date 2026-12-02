@@ -181,6 +181,13 @@ export async function GET(req: Request) {
   // ?reset=editor|pipeline|agency : start that stream over from the beginning (e.g. after adding mirrored fields)
   const reset = url.searchParams.get('reset');
   if (reset) await store.kvSet(KV[reset as MirrorStream] ?? 'x', { since: 0, page: 0, maxSeen: 0 });
+  // ?rewind=editor|pipeline|agency&from=YYYY-MM-DD : re-read only tasks updated since that day (lighter than a reset,
+  // e.g. to fill a newly mirrored field for recent briefs). Reads ClickUp only; never writes to it.
+  const rewind = url.searchParams.get('rewind'), rewindFrom = url.searchParams.get('from');
+  if (rewind && KV[rewind as MirrorStream] && rewindFrom && /^\d{4}-\d{2}-\d{2}$/.test(rewindFrom)) {
+    const since = Date.parse(`${rewindFrom}T00:00:00Z`);
+    await store.kvSet(KV[rewind as MirrorStream], { since, page: 0, maxSeen: since });
+  }
 
   // Streams in priority order; each pages until caught up, then the next one gets the rest of the time budget.
   const streams: MirrorStream[] = ['editor', 'pipeline', ...(agencyToken() ? ['agency' as const] : [])];

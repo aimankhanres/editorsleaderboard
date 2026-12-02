@@ -118,5 +118,10 @@ export function scopePipeline(p: PipelinePayload, a: Access): PipelinePayload {
   const allowed = scopeTeams(a);
   const teams = p.teams.filter(t => allowed.has(t.id));
   const s = (f: (t: (typeof teams)[number]) => number) => teams.reduce((acc, t) => acc + f(t), 0);
-  return { ...p, teams, totals: { queue: s(t => t.queue), waiting: s(t => t.waiting), withEditor: s(t => t.withEditor), created: s(t => t.createdInPeriod), delivered: s(t => t.deliveredInPeriod) } };
+  // Brief breakdown: only the allowed teams, totals re-added from them
+  const bTeams = p.breakdown.teams.filter(t => allowed.has(t.id));
+  const keys = ['briefs', 'newBriefs', 'iterations', 'variations', 'tof', 'mof', 'bof', 'noFunnel', 'delivered', 'queued'] as const;
+  const bTotals = Object.fromEntries(keys.map(k => [k, bTeams.reduce((acc, t) => acc + t[k], 0)])) as PipelinePayload['breakdown']['totals'];
+  return { ...p, teams, totals: { queue: s(t => t.queue), waiting: s(t => t.waiting), withEditor: s(t => t.withEditor), created: s(t => t.createdInPeriod), delivered: s(t => t.deliveredInPeriod) },
+    breakdown: { ...p.breakdown, teams: bTeams, totals: bTotals } };
 }
