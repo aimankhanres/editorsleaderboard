@@ -23,8 +23,8 @@ export default function Briefs() {
   useSharedPeriod(range, s => setRange(s));
   const [data, setData] = useState<PipelinePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope>('all');
+  const [teamId, setTeamId] = useState<string | null>(null);
   const seq = useRef(0);
   const load = useCallback(async (r: typeof range) => {
     const mine = ++seq.current;
@@ -39,12 +39,16 @@ export default function Briefs() {
   useEffect(() => { load(range); const id = setInterval(() => load(range), 5 * 60_000); return () => clearInterval(id); }, [range, load]);
 
   const color = (s: string) => PALETTE[Math.max(0, data?.statusOrder.indexOf(s) ?? 0) % PALETTE.length];
-  const shown = (data?.teams ?? []).filter(t => inScope(t.group, scope));
+  const scopeTeams = (data?.teams ?? []).filter(t => inScope(t.group, scope));
+  const picked = scopeTeams.find(t => t.id === teamId) ?? null;
+  const shown = picked ? [picked] : scopeTeams;
   const internal = shown.filter(t => t.group !== 'Agency');
   const agency = shown.filter(t => t.group === 'Agency');
   const over = shown.filter(t => (t.weeksQueued ?? 0) > 1);
   const sum = (f: (t: PipelineTeam) => number) => shown.reduce((a, t) => a + f(t), 0);
-  const totals = data ? (scope === 'all' ? data.totals : { queue: sum(t => t.queue), waiting: sum(t => t.waiting), withEditor: sum(t => t.withEditor), created: sum(t => t.createdInPeriod), delivered: sum(t => t.deliveredInPeriod) }) : null;
+  const totals = data ? { queue: sum(t => t.queue), waiting: sum(t => t.waiting), withEditor: sum(t => t.withEditor), created: sum(t => t.createdInPeriod), delivered: sum(t => t.deliveredInPeriod) } : null;
+  const pickScope = (x: Scope) => { setScope(x); setTeamId(null); };
+  const where = picked ? picked.name : scope === 'all' ? 'all teams' : `${scope} teams`;
 
   return (
     <main className="wrap">
@@ -59,39 +63,56 @@ export default function Briefs() {
         {data ? <DateRangePicker value={{ from: data.from, to: data.to }} onChange={r => setRange(r)} /> : <span className="muted">Loading…</span>}
         <span className="muted">The queue is always as of now; the dates change &quot;created&quot; and &quot;delivered&quot;.</span>
       </div>
-      <section className="cap-scope">
-        <div className="seg" role="tablist" aria-label="Internal or agency">
-          {SCOPES.map(x => <button key={x.id} role="tab" aria-selected={scope === x.id} className={scope === x.id ? 'on' : ''} onClick={() => setScope(x.id)}>{x.label}</button>)}
-        </div>
-      </section>
       {error && <div className="banner">Couldn&apos;t refresh: {error}</div>}
       {!data && !error && <div className="empty">Loading…</div>}
       {data && totals && (
         <>
+          <section className="cap-scope">
+            <div className="seg" role="tablist" aria-label="Internal or agency">
+              {SCOPES.map(x => <button key={x.id} role="tab" aria-selected={scope === x.id} className={scope === x.id ? 'on' : ''} onClick={() => pickScope(x.id)}>{x.label}</button>)}
+            </div>
+          </section>
+          <nav className="teams cap-team-chips" role="tablist" aria-label="Team">
+            <button role="tab" aria-selected={!picked} className={!picked ? 'on' : ''} onClick={() => setTeamId(null)}>
+              {scope === 'all' ? 'All teams' : scope === 'internal' ? 'All internal teams' : 'All agency teams'}
+            </button>
+            {scopeTeams.map(t => <button key={t.id} role="tab" aria-selected={picked?.id === t.id} className={picked?.id === t.id ? 'on' : ''} onClick={() => setTeamId(t.id)}>{t.name}</button>)}
+          </nav>
           {(!data.mirror.pipelineSynced || !data.mirror.agencySynced) && (
             <div className="banner soft">ClickUp is still syncing {!data.mirror.pipelineSynced ? 'the pipeline lists' : ''}{!data.mirror.pipelineSynced && !data.mirror.agencySynced ? ' and ' : ''}{!data.mirror.agencySynced ? 'the agency workspace' : ''}; numbers fill in over the next runs.</div>
           )}
           <section className="stats stats-6">
-            <Stat label="Briefs in queue" value={totals.queue} sub={scope === 'all' ? 'all teams, right now' : `${scope} teams, right now`} />
+            <Stat label="Briefs in queue" value={totals.queue} sub={`${where}, right now`} />
             <Stat label="Waiting for an editor" value={totals.waiting} sub="no Editor set yet" />
             <Stat label="With an editor" value={totals.withEditor} sub="assigned, not delivered" />
             <Stat label="Created" value={totals.created} sub="in the selected dates" />
             <Stat label="Delivered" value={totals.delivered} sub="in the selected dates" good />
-            <Stat label="Teams over capacity" value={over.length} sub={over.length ? over.slice(0, 2).map(t => `${t.name} ${t.weeksQueued} wk`).join(' · ') : 'every queue fits in a week'} warn={over.length > 0} />
+            {picked
+              ? <Stat label="Weeks queued" value={picked.weeksQueued ?? 0} sub={picked.weekCapacity ? `queue ÷ ${picked.weekCapacity} edits a week` : "capacity can't be measured here"} warn={(picked.weeksQueued ?? 0) > 1} />
+              : <Stat label="Teams over capacity" value={over.length} sub={over.length ? over.slice(0, 2).map(t => `${t.name} ${t.weeksQueued} wk`).join(' · ') : 'every queue fits in a week'} warn={over.length > 0} />}
           </section>
-          {internal.length > 0 && <Section title="Internal" teams={internal} color={color} open={open} setOpen={setOpen} />}
-          {agency.length > 0 && <Section title="Agency" teams={agency} color={color} open={open} setOpen={setOpen} />}
-          <BriefBreakdownView data={data} scope={scope} />
+          {picked ? (
+            <>
+              <QueueByStrategist team={picked} color={color} />
+              <BriefsTable data={data} teams={data.breakdown.teams.filter(t => t.id === picked.id)} single onPick={setTeamId} />
+            </>
+          ) : (
+            <>
+              {internal.length > 0 && <Section title="Internal" teams={internal} color={color} onPick={setTeamId} />}
+              {agency.length > 0 && <Section title="Agency" teams={agency} color={color} onPick={setTeamId} />}
+              <BriefsTable data={data} teams={data.breakdown.teams.filter(t => inScope(t.group, scope))} onPick={setTeamId} />
+            </>
+          )}
           <p className="cap-foot">
             Queue = tasks with no Asset Delivered Date that aren&apos;t closed in ClickUp; idea statuses (Shelved Ideas, High Intent Ideas) are left out. Weeks queued = queue ÷ one week of the team&apos;s capacity
             (editors × KPI); over 1 week means more briefs than the team can finish this week. Stale = queued and created more than 60 days ago.
-            Agency capacity can&apos;t be measured yet, so agency teams show the queue only.
+            Agency capacity can&apos;t be measured yet, so agency teams show the queue only. Queue by strategist = the same queue split by the ClickUp Strategist field.
           </p>
           <p className="cap-foot">
-            Briefs by team &amp; strategist: ClickUp tasks created in the selected dates, one per brief (resize tasks and Cross Launch copies left out, the same
+            Briefs by strategist: ClickUp tasks created in the selected dates, one per brief (resize tasks and Cross Launch copies left out, the same
             count as the Strategists screen). Team = the board of the ClickUp list the brief is in; agency briefs go to their product&apos;s Agency team.
-            Strategist = the ClickUp Strategist field; a brief with two strategists counts once, on their joint row. Iterations / variations = briefs in an
-            Iterations or Variations / Resizing list. TOF / MOF / BOF = the ClickUp Funnel field (Not set = empty). Delivered / In queue = where those briefs are now.
+            A brief with two strategists counts once, on their joint row. Iterations / variations = briefs in an Iterations or Variations / Resizing list.
+            TOF / MOF / BOF = the ClickUp Funnel field (Not set = empty). Delivered / In queue = where those briefs are now.
           </p>
         </>
       )}
@@ -99,11 +120,11 @@ export default function Briefs() {
   );
 }
 
-function Section({ title, teams, color, open, setOpen }: { title: string; teams: PipelineTeam[]; color: (s: string) => string; open: string | null; setOpen: (s: string | null) => void }) {
+function Section({ title, teams, color, onPick }: { title: string; teams: PipelineTeam[]; color: (s: string) => string; onPick: (id: string) => void }) {
   const total = teams.reduce((a, t) => a + t.queue, 0);
   return (
     <>
-      <div className="sec-h"><h2>{title}</h2><span>{teams.length} teams · {total} briefs in queue</span></div>
+      <div className="sec-h"><h2>{title}</h2><span>{teams.length} teams · {total} briefs in queue · click a team for its strategists</span></div>
       <div className="card table-frame">
         <table className="dtable">
           <thead>
@@ -112,39 +133,20 @@ function Section({ title, teams, color, open, setOpen }: { title: string; teams:
           </thead>
           <tbody>
             {teams.map(t => {
-              const isOpen = open === t.id;
               const wk = t.weeksQueued;
               return (
-                <FragmentRow key={t.id}>
-                  <tr className={`drow ${isOpen ? 'open' : ''}`} onClick={() => setOpen(isOpen ? null : t.id)} aria-expanded={isOpen}>
-                    <td className="nowrap"><b>{t.name}</b></td>
-                    <td style={{ minWidth: 200 }}>
-                      <div className="pipe" title={t.statuses.map(s => `${cap(s.status)}: ${s.n}`).join('\n')}>
-                        {t.statuses.map(s => <i key={s.status} style={{ width: `${t.queue ? (s.n / t.queue) * 100 : 0}%`, background: color(s.status) }} />)}
-                      </div>
-                    </td>
-                    <td className="r"><b>{t.queue}</b></td>
-                    <td className="r">{t.waiting}</td>
-                    <td className="r">{t.withEditor}</td>
-                    <td className="r">{t.weekCapacity ?? <span className="faint" title="Can't be measured yet">—</span>}</td>
-                    <td className="r">{wk == null ? <span className="faint">—</span> : <span className={`weeks ${wk > 1 ? 'hi' : wk < 0.4 ? 'lo' : 'ok'}`}>{wk.toFixed(1)} wk</span>}</td>
-                    <td className="r">{t.createdInPeriod}</td>
-                    <td className="r">{t.deliveredInPeriod}</td>
-                    <td className="r">{t.stale ? <span className="pill-n warn" title="Queued and created over 60 days ago">{t.stale}</span> : <span className="faint">0</span>}</td>
-                  </tr>
-                  {isOpen && (
-                    <tr className="dsub"><td colSpan={10}>
-                      {t.statuses.length ? (
-                        <div className="status-grid">
-                          {t.statuses.map(s => (
-                            <div key={s.status} className="status-item"><span className="dot" style={{ background: color(s.status) }} />{cap(s.status)}<b>{s.n}</b></div>
-                          ))}
-                        </div>
-                      ) : <p className="muted">Nothing in the queue.</p>}
-                      {t.byStrategist.length > 0 && <StrategistStatus team={t} color={color} />}
-                    </td></tr>
-                  )}
-                </FragmentRow>
+                <tr key={t.id} className="drow" onClick={() => onPick(t.id)}>
+                  <td className="nowrap"><b>{t.name}</b></td>
+                  <td style={{ minWidth: 200 }}><StatusBar statuses={t.statuses} total={t.queue} color={color} /></td>
+                  <td className="r"><b>{t.queue}</b></td>
+                  <td className="r">{t.waiting}</td>
+                  <td className="r">{t.withEditor}</td>
+                  <td className="r">{t.weekCapacity ?? <span className="faint" title="Can't be measured yet">—</span>}</td>
+                  <td className="r">{wk == null ? <span className="faint">—</span> : <span className={`weeks ${wk > 1 ? 'hi' : wk < 0.4 ? 'lo' : 'ok'}`}>{wk.toFixed(1)} wk</span>}</td>
+                  <td className="r">{t.createdInPeriod}</td>
+                  <td className="r">{t.deliveredInPeriod}</td>
+                  <td className="r">{t.stale ? <span className="pill-n warn" title="Queued and created over 60 days ago">{t.stale}</span> : <span className="faint">0</span>}</td>
+                </tr>
               );
             })}
           </tbody>
@@ -154,15 +156,45 @@ function Section({ title, teams, color, open, setOpen }: { title: string; teams:
   );
 }
 
-function FragmentRow({ children }: { children: React.ReactNode }) { return <>{children}</>; }
-
-function Stat({ label, value, sub, warn, good }: { label: string; value: number; sub?: string; warn?: boolean; good?: boolean }) {
+function StatusBar({ statuses, total, color }: { statuses: { status: string; n: number }[]; total: number; color: (s: string) => string }) {
   return (
-    <div className={`stat ${warn ? 'warn' : ''} ${good ? 'good' : ''}`}>
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">{value.toLocaleString()}</div>
-      {sub && <div className="stat-sub">{sub}</div>}
+    <div className="pipe" title={statuses.map(s => `${cap(s.status)}: ${s.n}`).join('\n')}>
+      {statuses.map(s => (s.n ? <i key={s.status} style={{ width: `${total ? (s.n / total) * 100 : 0}%`, background: color(s.status) }} /> : null))}
     </div>
+  );
+}
+
+/** One team: its queue by status, Total first, then one row per strategist (where each strategist's briefs are now) */
+function QueueByStrategist({ team, color }: { team: PipelineTeam; color: (s: string) => string }) {
+  const cols = team.statuses.map(s => s.status);
+  const n = (rows: { status: string; n: number }[], c: string) => rows.find(s => s.status === c)?.n ?? 0;
+  const cell = (v: number) => (v ? v.toLocaleString() : <span className="faint">0</span>);
+  return (
+    <>
+      <div className="sec-h"><h2>Queue by strategist</h2><span>{team.queue} briefs in {team.name}&apos;s queue right now · {team.byStrategist.filter(r => r.key !== 'none').length} strategists</span></div>
+      <div className="card table-frame">
+        <table className="dtable">
+          <thead><tr><th>Strategist</th><th className="r">In queue</th><th style={{ minWidth: 160 }}>By status</th>
+            {cols.map(c => <th key={c} className="r"><span className="sdot" style={{ background: color(c) }} />{cap(c)}</th>)}</tr></thead>
+          <tbody>
+            <tr className="total-row">
+              <td><b>Total</b></td><td className="r"><b>{team.queue}</b></td>
+              <td><StatusBar statuses={team.statuses} total={team.queue} color={color} /></td>
+              {cols.map(c => <td key={c} className="r"><b>{cell(n(team.statuses, c))}</b></td>)}
+            </tr>
+            {team.byStrategist.map(r => (
+              <tr key={r.key}>
+                <td className="nowrap">{r.key === 'none' ? <span className="muted">No strategist</span> : r.name}</td>
+                <td className="r"><b>{r.queue}</b></td>
+                <td><StatusBar statuses={cols.map(c => ({ status: c, n: n(r.statuses, c) }))} total={r.queue} color={color} /></td>
+                {cols.map(c => <td key={c} className="r">{cell(n(r.statuses, c))}</td>)}
+              </tr>
+            ))}
+            {!team.byStrategist.length && <tr><td colSpan={3 + cols.length} className="muted">Nothing in the queue.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -196,65 +228,54 @@ const HEAD = (first: string) => (
     <th className="r" title="Of these briefs, how many are delivered now">Delivered</th><th className="r" title="Of these briefs, how many are still in the queue now">In queue</th></tr>
 );
 
-function BriefBreakdownView({ data, scope }: { data: PipelinePayload; scope: Scope }) {
+
+/** Briefs created in the dates: Total first, then teams (click one) or strategists. One team: Total, then its strategists. */
+function BriefsTable({ data, teams, single, onPick }: { data: PipelinePayload; teams: BriefTeam[]; single?: boolean; onPick: (id: string) => void }) {
   const [mode, setMode] = useState<'team' | 'strategist'>('team');
-  const [openTeam, setOpenTeam] = useState<string | null>(null);
   const b = data.breakdown;
-  if (!b) return null;
-  const teams = b.teams.filter(t => inScope(t.group, scope));
   const total = addCounts(teams);
-  // By strategist: each person's rows from every team in view added up (a strategist on two boards = one row)
   const people = new Map<string, BriefStrategist & { teams: string[] }>();
   for (const t of teams) for (const r of t.strategists) {
     const p = people.get(r.key);
     if (!p) { people.set(r.key, { ...r, teams: [t.name] }); continue; }
     people.set(r.key, { ...p, ...addCounts([p, r]), teams: [...p.teams, t.name] });
   }
-  const strategists = [...people.values()].sort((a, b) => Number(a.key === 'none') - Number(b.key === 'none') || b.briefs - a.briefs || a.name.localeCompare(b.name));
+  const strategists = [...people.values()].sort((a, c) => Number(a.key === 'none') - Number(c.key === 'none') || c.briefs - a.briefs || a.name.localeCompare(c.name));
   const named = strategists.filter(s => s.key !== 'none').length;
+  const byTeam = !single && mode === 'team';
   return (
     <>
       <div className="sec-h">
-        <h2>Briefs by team &amp; strategist</h2>
-        <span>{total.briefs.toLocaleString()} briefs · {named} strategists · {fmtDay(b.from)} – {fmtDay(b.to)}</span>
+        <h2>Briefs by strategist</h2>
+        <span>{total.briefs.toLocaleString()} briefs created {fmtDay(b.from)} – {fmtDay(b.to)} · {named} strategists</span>
       </div>
       <section className="cap-scope">
-        <div className="seg small" role="tablist" aria-label="Group by">
-          <button role="tab" aria-selected={mode === 'team'} className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>By team</button>
-          <button role="tab" aria-selected={mode === 'strategist'} className={mode === 'strategist' ? 'on' : ''} onClick={() => setMode('strategist')}>By strategist</button>
-        </div>
+        {!single ? (
+          <div className="seg small" role="tablist" aria-label="Group by">
+            <button role="tab" aria-selected={mode === 'team'} className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>By team</button>
+            <button role="tab" aria-selected={mode === 'strategist'} className={mode === 'strategist' ? 'on' : ''} onClick={() => setMode('strategist')}>By strategist</button>
+          </div>
+        ) : <span />}
         <span className="muted">TOF {pctOf(total.tof, total.briefs)}% · MOF {pctOf(total.mof, total.briefs)}% · BOF {pctOf(total.bof, total.briefs)}%{total.noFunnel ? ` · Not set ${pctOf(total.noFunnel, total.briefs)}%` : ''}</span>
       </section>
       <div className="card table-frame">
         <table className="dtable">
-          <thead>{HEAD(mode === 'team' ? 'Team / strategist' : 'Strategist')}</thead>
+          <thead>{HEAD(byTeam ? 'Team' : 'Strategist')}</thead>
           <tbody>
-            {mode === 'team' ? teams.map((t: BriefTeam) => {
-              const isOpen = openTeam === t.id;
-              return (
-                <FragmentRow key={t.id}>
-                  <tr className={`drow ${isOpen ? 'open' : ''}`} onClick={() => setOpenTeam(isOpen ? null : t.id)} aria-expanded={isOpen}>
-                    <td className="nowrap"><b>{t.name}</b> <span className="faint">· {t.strategists.filter(s => s.key !== 'none').length} strategists</span></td>
-                    <CountCells c={t} weeks={b.weeks} />
-                  </tr>
-                  {isOpen && t.strategists.map(s => (
-                    <tr key={s.key} className="dsub-row">
-                      <td className="nowrap" style={{ paddingLeft: 30 }}>{s.key === 'none' ? <span className="muted">No strategist</span> : s.name}</td>
-                      <CountCells c={s} weeks={b.weeks} />
-                    </tr>
-                  ))}
-                </FragmentRow>
-              );
-            }) : strategists.map(s => (
+            <tr className="total-row"><td><b>Total</b></td><CountCells c={total} weeks={b.weeks} /></tr>
+            {byTeam ? teams.map(t => (
+              <tr key={t.id} className="drow" onClick={() => onPick(t.id)}>
+                <td className="nowrap"><b>{t.name}</b> <span className="faint">· {t.strategists.filter(s => s.key !== 'none').length} strategists</span></td>
+                <CountCells c={t} weeks={b.weeks} />
+              </tr>
+            )) : strategists.map(s => (
               <tr key={s.key}>
-                <td className="nowrap">{s.key === 'none' ? <span className="muted">No strategist</span> : <b>{s.name}</b>}<div className="faint" style={{ fontSize: 12 }}>{s.teams.join(', ')}</div></td>
+                <td className="nowrap">{s.key === 'none' ? <span className="muted">No strategist</span> : s.name}
+                  {!single && <div className="faint" style={{ fontSize: 12 }}>{s.teams.join(', ')}</div>}</td>
                 <CountCells c={s} weeks={b.weeks} />
               </tr>
             ))}
-            <tr className="total-row">
-              <td><b>Total</b></td>
-              <CountCells c={total} weeks={b.weeks} />
-            </tr>
+            {!teams.length && <tr><td colSpan={14} className="muted">No briefs created in these dates.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -262,30 +283,12 @@ function BriefBreakdownView({ data, scope }: { data: PipelinePayload; scope: Sco
   );
 }
 
-/** Inside an open team: one row per strategist, one column per status of the team's queue (where their briefs are now) */
-function StrategistStatus({ team, color }: { team: PipelineTeam; color: (s: string) => string }) {
-  const cols = team.statuses.map(s => s.status);
+function Stat({ label, value, sub, warn, good }: { label: string; value: number; sub?: string; warn?: boolean; good?: boolean }) {
   return (
-    <div className="strat-status">
-      <div className="strat-status-h">Queue by strategist <span className="faint">· where each strategist&apos;s briefs are now</span></div>
-      <div className="table-frame">
-        <table className="dtable compact">
-          <thead><tr><th>Strategist</th><th className="r">In queue</th><th style={{ minWidth: 140 }}>By status</th>
-            {cols.map(c => <th key={c} className="r"><span className="dot" style={{ background: color(c) }} /> {cap(c)}</th>)}</tr></thead>
-          <tbody>
-            {team.byStrategist.map(r => (
-              <tr key={r.key}>
-                <td className="nowrap">{r.key === 'none' ? <span className="muted">No strategist</span> : <b>{r.name}</b>}</td>
-                <td className="r"><b>{r.queue}</b></td>
-                <td><div className="pipe" title={r.statuses.map(s => `${cap(s.status)}: ${s.n}`).join('\n')}>
-                  {cols.map(c => { const n = r.statuses.find(s => s.status === c)?.n ?? 0; return n ? <i key={c} style={{ width: `${(n / r.queue) * 100}%`, background: color(c) }} /> : null; })}
-                </div></td>
-                {cols.map(c => { const n = r.statuses.find(s => s.status === c)?.n ?? 0; return <td key={c} className="r">{n || <span className="faint">0</span>}</td>; })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className={`stat ${warn ? 'warn' : ''} ${good ? 'good' : ''}`}>
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value.toLocaleString()}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
     </div>
   );
 }
