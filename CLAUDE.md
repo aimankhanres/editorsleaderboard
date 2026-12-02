@@ -107,7 +107,7 @@ Details:
 
 - The Strategists "Briefs" column (and the podium "N briefs") = ClickUp tasks whose Strategist field is that person,
   created in the selected dates, one per brief (same Brief ID / "#103_W2" name once; resize `_r<ID>` and Cross Launch
-  copies excluded) — `store.strategistBriefTasks`. Joint pod rows count either person's briefs once.
+  copies excluded) — `store.strategistBriefTasks`. Each brief counts on ONE row: the row of exactly its strategists ("Kenny / Zayd" only gets briefs listing both); with no such row, each person's own row (or their shared pod row). "Briefs per week" table = the same briefs by created week (Mon–Sun).
 - Split in the expanded row: new briefs, Iterations (list name has "iteration"), Variations ("variation"/"variant"/"resiz").
   `briefsWithSpend` keeps the old count (briefs that had ad spend in the period). `&briefs=<row key>` downloads the
   counted tasks as CSV for checking in ClickUp.

@@ -284,15 +284,28 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   // New briefs vs iterations / variations of an existing brief, by the ClickUp list the task is in
   type Kind = 'brief' | 'iteration' | 'variation';
   const kindOf = (list: string | null): Kind => (/iteration/i.test(list ?? '') ? 'iteration' : /variation|variant|resiz/i.test(list ?? '') ? 'variation' : 'brief');
-  const briefKeys = new Map<string, Record<Kind, Set<string>>>(); // person key -> brief keys by kind
+  /*
+   * Each brief counts on ONE row: the row of exactly the strategists on the task ("Kenny / Zayd" only gets briefs
+   * that list both; Kenny's row gets the ones that list only Kenny). If there is no row for that exact set (nobody
+   * with spend), each person's own row gets it, so no brief is lost.
+   */
+  const rowKeys = new Set(strategists.map(r => r.key));
+  const briefKeys = new Map<string, Record<Kind, Set<string>>>(); // row key -> brief keys by kind
+  const add = (rowKey: string, kind: Kind, brief: string) => {
+    const m = briefKeys.get(rowKey) ?? { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
+    m[kind].add(brief); briefKeys.set(rowKey, m);
+  };
   const briefLists = new Map<string, number>();
   for (const t of cuBriefs) {
-    const people = [...new Set((t.strategists ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key))].filter(k => !NOT_STRATEGISTS.has(k));
+    const people = [...new Map((t.strategists ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null })).filter(w => !NOT_STRATEGISTS.has(w.key)).map(w => [w.key, w])).values()];
     if (!people.length) continue;
     const kind = kindOf(t.list_name);
-    for (const k of people) {
-      const m = briefKeys.get(k) ?? { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
-      m[kind].add(t.brief); briefKeys.set(k, m);
+    const jk = joint(people).key;
+    // a shared pod row (e.g. Farwa / Liran) also owns briefs of either of its people when they have no row of their own
+    if (rowKeys.has(jk)) add(jk, kind, t.brief);
+    else for (const w of people) {
+      if (rowKeys.has(w.key)) add(w.key, kind, t.brief);
+      else { const podRow = [...rowKeys].find(k => k.includes('+') && k.split('+').includes(w.key) && podsOf.has(k)); if (podRow) add(podRow, kind, t.brief); }
     }
     const l = `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? '?'} (${kind})`;
     briefLists.set(l, (briefLists.get(l) ?? 0) + 1);
@@ -304,12 +317,12 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
   for (let w = addDays(pFrom, -dow(pFrom)); w <= pTo; w = addDays(w, 7)) weeks.push({ from: w < pFrom ? pFrom : w, to: addDays(w, 6) > pTo ? pTo : addDays(w, 6) });
   const weekIndex = (d: string) => weeks.findIndex(w => d >= w.from && d <= w.to);
   // One row's counted ClickUp tasks, for the CSV download (cross-checking against ClickUp)
-  const rowPeople = new Set(opts.briefsFor?.split('+') ?? []);
-  const briefRows = opts.briefsFor ? cuBriefs.filter(t => (t.strategists ?? []).some(u => rowPeople.has(fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key)))
+  const rowSet = opts.briefsFor ? new Set([...(briefKeys.get(opts.briefsFor)?.brief ?? []), ...(briefKeys.get(opts.briefsFor)?.iteration ?? []), ...(briefKeys.get(opts.briefsFor)?.variation ?? [])]) : null;
+  const briefRows = opts.briefsFor && rowSet ? cuBriefs.filter(t => rowSet.has(t.brief))
     .map(t => ({ brief: t.brief, name: t.name, url: t.url, created: t.created, list: `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? ''}`, kind: kindOf(t.list_name), strategists: (t.strategists ?? []).map(u => u.name).join(' / ') })) : undefined;
   for (const r of strategists) {
     const u = { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
-    for (const k of r.key.split('+')) { const m = briefKeys.get(k); if (m) for (const kind of ['brief', 'iteration', 'variation'] as Kind[]) for (const b of m[kind]) u[kind].add(b); }
+    { const m = briefKeys.get(r.key); if (m) for (const kind of ['brief', 'iteration', 'variation'] as Kind[]) for (const b of m[kind]) u[kind].add(b); }
     const all = new Set([...u.brief, ...u.iteration, ...u.variation]);
     // Briefs per week (Mon–Sun weeks of the period, by ClickUp created date) — Farwa, Dec 2 2026
     const perWeek = weeks.map(() => 0);
