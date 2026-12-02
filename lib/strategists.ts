@@ -25,7 +25,7 @@ const GROUP_OF_BOARD = new Map(TEAMS.map(t => [t.id, t.group as string]));
 
 export type StrategistRow = {
   key: string; name: string; group: string; active: boolean; pods: number[];
-  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; winners: WinnerAd[];
+  spend: number; share: number; ads: number; briefs: number; briefsWithSpend?: number; iterations?: number; variations?: number; winners: WinnerAd[];
   /** how the spend arrived: from the ad name's pod vs the ClickUp Strategist field */
   podSpend: number; clickupSpend: number;
   /** Editors whose work this strategist's ads were credited to, biggest first */
@@ -49,6 +49,7 @@ export type StrategistPayload = {
   noStrategist: { spend: number; ads: number; briefs: number };
   /** where the ClickUp brief counts come from (list -> briefs), for checking */
   briefLists?: { list: string; n: number }[];
+  briefRows?: { brief: string; name: string; url: string | null; created: string; list: string; kind: string; strategists: string }[];
   /** pod numbers seen in ad names that aren't in the pod list */
   unknownPods: { pod: number; spend: number; ads: number }[];
   strategists: StrategistRow[]; winnerSpend: number; superWinnerSpend: number;
@@ -70,7 +71,7 @@ const joint = (ws: Who[]): Who => {
 };
 
 export async function buildStrategists(month: string, view: ChannelView = 'meta', range: { from: string; to: string } | null = null,
-  opts: { agency?: boolean; adsFor?: string } = {}): Promise<StrategistPayload> {
+  opts: { agency?: boolean; adsFor?: string; briefsFor?: string } = {}): Promise<StrategistPayload> {
   const store = await import('./store');
   const [ads, months, span, usersKv] = await Promise.all([
     range ? store.loadAds(range.from, addDays(range.to, 1), viewChannels(view)) : store.loadAds(`${month}-01`, `${nextMonth(month)}-01`, viewChannels(view)),
@@ -278,22 +279,34 @@ export async function buildStrategists(month: string, view: ChannelView = 'meta'
    */
   const pFrom = range?.from ?? `${month}-01`, pTo = range?.to ?? addDays(`${nextMonth(month)}-01`, -1);
   const cuBriefs = await store.strategistBriefTasks(pFrom, pTo, cfg.timezone);
-  const briefKeys = new Map<string, Set<string>>(); // person key -> brief keys
+  // New briefs vs iterations / variations of an existing brief, by the ClickUp list the task is in
+  type Kind = 'brief' | 'iteration' | 'variation';
+  const kindOf = (list: string | null): Kind => (/iteration/i.test(list ?? '') ? 'iteration' : /variation|variant|resiz/i.test(list ?? '') ? 'variation' : 'brief');
+  const briefKeys = new Map<string, Record<Kind, Set<string>>>(); // person key -> brief keys by kind
   const briefLists = new Map<string, number>();
   for (const t of cuBriefs) {
     const people = [...new Set((t.strategists ?? []).map(u => fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key))].filter(k => !NOT_STRATEGISTS.has(k));
     if (!people.length) continue;
-    for (const k of people) { const set = briefKeys.get(k) ?? new Set<string>(); set.add(t.brief); briefKeys.set(k, set); }
-    const l = `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? '?'}`;
+    const kind = kindOf(t.list_name);
+    for (const k of people) {
+      const m = briefKeys.get(k) ?? { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
+      m[kind].add(t.brief); briefKeys.set(k, m);
+    }
+    const l = `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? '?'} (${kind})`;
     briefLists.set(l, (briefLists.get(l) ?? 0) + 1);
   }
+  // One row's counted ClickUp tasks, for the CSV download (cross-checking against ClickUp)
+  const rowPeople = new Set(opts.briefsFor?.split('+') ?? []);
+  const briefRows = opts.briefsFor ? cuBriefs.filter(t => (t.strategists ?? []).some(u => rowPeople.has(fromClickUp({ key: `u:${u.id}`, name: u.name, avatar: null }).key)))
+    .map(t => ({ brief: t.brief, name: t.name, url: t.url, created: t.created, list: `${t.workspace === 'agency' ? 'Agency: ' : ''}${t.list_name ?? ''}`, kind: kindOf(t.list_name), strategists: (t.strategists ?? []).map(u => u.name).join(' / ') })) : undefined;
   for (const r of strategists) {
-    const u = new Set<string>();
-    for (const k of r.key.split('+')) for (const b of briefKeys.get(k) ?? []) u.add(b);
-    Object.assign(r, { briefsWithSpend: r.briefs, briefs: u.size });
+    const u = { brief: new Set<string>(), iteration: new Set<string>(), variation: new Set<string>() };
+    for (const k of r.key.split('+')) { const m = briefKeys.get(k); if (m) for (const kind of ['brief', 'iteration', 'variation'] as Kind[]) for (const b of m[kind]) u[kind].add(b); }
+    Object.assign(r, { briefsWithSpend: r.briefs, briefs: u.brief.size, iterations: u.iteration.size, variations: u.variation.size });
   }
 
   return {
+    ...(briefRows ? { briefRows } : {}),
     briefLists: [...briefLists].map(([list, n]) => ({ list, n })).sort((a, b) => b.n - a.n),
     month, range, channel: view, months: months.includes(month) ? months : [month, ...months].sort().reverse(),
     dataFrom: span.from, dataTo: span.to,

@@ -265,10 +265,10 @@ export async function originalStrategists(briefIds: string[]): Promise<Map<strin
  */
 export async function strategistBriefTasks(from: string, toInclusive: string, tz: string) {
   await ensureTaskTables();
-  return q<{ brief: string; name: string; list_name: string | null; workspace: string; strategists: { id: number; name: string }[] }>(
-    `SELECT DISTINCT ON (brief) brief, name, list_name, workspace, strategists FROM (
+  return q<{ brief: string; name: string; url: string | null; created: string; list_name: string | null; workspace: string; strategists: { id: number; name: string }[] }>(
+    `SELECT DISTINCT ON (brief) brief, name, url, to_char(created_at AT TIME ZONE $1, 'YYYY-MM-DD') AS created, list_name, workspace, strategists FROM (
        SELECT COALESCE(NULLIF(upper(brief_id), ''), substring(name from '^\\s*(#[0-9]+(?:_W[0-9]+)?)'), task_id) AS brief,
-              name, list_name, workspace, strategists, created_at
+              name, url, list_name, workspace, strategists, created_at
          FROM cu_tasks
         WHERE jsonb_array_length(strategists) > 0
           AND (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date

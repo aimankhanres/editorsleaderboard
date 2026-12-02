@@ -102,7 +102,7 @@ export default function Strategists() {
                   <th className="r" title="Briefs whose ads add up to the winner threshold; 🔥 = super winners">Winners</th>
                   <th className="r" title="Ads whose name carries this pod, on the pod's own team's tasks">From pods</th>
                   <th className="r" title="Ads credited through the ClickUp Strategist field (no pod, or a resize / another team's brief)">From ClickUp</th>
-                  <th>Share</th><th className="r">Briefs</th></tr>
+                  <th>Share</th><th className="r" title="New briefs in ClickUp with this Strategist, created in the selected dates (each brief once; iterations, variations and resizes not included)">Briefs</th></tr>
               </thead>
               <tbody>
                 {rows.map((s, i) => <Row key={s.key} s={s} i={i} top={top} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} csvHref={`/api/strategists?${periodQs}&ads=${encodeURIComponent(s.key)}`} superWinnerSpend={data.superWinnerSpend} />)}
@@ -158,6 +158,12 @@ function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: Stra
               <span className="sd-chip"><small>ClickUp / original brief</small><b>{money(s.clickupSpend)}</b></span>
               <span className="sd-chip win"><small>Winning briefs</small><b>🏆 {s.winners.length}</b></span>
               <span className="sd-chip super"><small>Super winners</small><b>🔥 {s.superWinners}</b></span>
+              <span className="sd-chip" title="New briefs in ClickUp with this Strategist, created in these dates"><small>New briefs (ClickUp)</small><b>{s.briefs}</b></span>
+              {!!s.iterations && <span className="sd-chip" title="Tasks in an Iterations list with this Strategist, created in these dates"><small>Iterations</small><b>{s.iterations}</b></span>}
+              {!!s.variations && <span className="sd-chip" title="Tasks in a Variation list with this Strategist, created in these dates"><small>Variations</small><b>{s.variations}</b></span>}
+              <a className="sd-csv dl" href={csvHref.replace('&ads=', '&briefs=')} onClick={e => e.stopPropagation()}>
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                ClickUp briefs (CSV)</a>
               <a className="sd-csv dl" href={csvHref} onClick={e => e.stopPropagation()}>
                 <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 All {s.ads} ads (CSV)</a>

@@ -19,7 +19,7 @@
   --win-soft: #fef6dc;
   --win-line: #f3dc95;
   --gold: #e3b341;
-  --silver: #aab3c2;
+  --silver: #1f9d5c; /* 2nd place is green (Farwa, Dec 2 2026) */
   --bronze: #c98a55;
   --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
   --hover: #f8f9fc;
@@ -47,7 +47,7 @@
   --accent: #818cf8; --accent-soft: #1f2347; --accent-2: #a5b4fc;
   --up: #34d399; --down: #f87171; --warn: #fb923c; --warn-soft: #2a1d10;
   --win: #fbbf24; --win-soft: #2a2312; --win-line: #5a4618;
-  --gold: #e3b341; --silver: #8d97a8; --bronze: #c98a55;
+  --gold: #e3b341; --silver: #34c77b; --bronze: #c98a55;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35);
   --hover: #161b2b; --track: #222a3d;
   --down-soft: #2c1517; --down-line: #5a2a2d; --up-soft: #0f2a22; --up-strong: #6ee7b7; --up-ring: rgba(52, 211, 153, .18);
@@ -64,7 +64,7 @@
   --accent: #818cf8; --accent-soft: #1f2347; --accent-2: #a5b4fc;
   --up: #34d399; --down: #f87171; --warn: #fb923c; --warn-soft: #2a1d10;
   --win: #fbbf24; --win-soft: #2a2312; --win-line: #5a4618;
-  --gold: #e3b341; --silver: #8d97a8; --bronze: #c98a55;
+  --gold: #e3b341; --silver: #34c77b; --bronze: #c98a55;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35);
   --hover: #161b2b; --track: #222a3d;
   --down-soft: #2c1517; --down-line: #5a2a2d; --up-soft: #0f2a22; --up-strong: #6ee7b7; --up-ring: rgba(52, 211, 153, .18);
@@ -651,7 +651,7 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 .coin { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 800; font-size: 12.5px; color: #fff;
   box-shadow: inset 0 -2px 0 rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.2); }
 .coin.c1 { background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gold) 55%, #b98a1f); color: #5a3d00; }
-.coin.c2 { background: radial-gradient(circle at 35% 30%, #ffffff, var(--silver) 55%, #7d8796); color: #2c3340; }
+.coin.c2 { background: radial-gradient(circle at 35% 30%, #eafff3, var(--silver) 55%, #157a45); color: #0b3d22; }
 .coin.c3 { background: radial-gradient(circle at 35% 30%, #ffe1c7, var(--bronze) 55%, #8f5a2e); color: #3d2410; }
 .super-pill { display: inline-flex; align-items: center; gap: 4px; background: rgba(228, 87, 46, .12); color: #e4572e; border: 1px solid rgba(228, 87, 46, .35);
   border-radius: 999px; padding: 1px 9px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -768,8 +768,8 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 @keyframes card-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes ring-breathe-gold { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold), 0 0 0 5px rgba(227, 179, 65, 0); }
   50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold), 0 0 18px 6px rgba(227, 179, 65, .35); } }
-@keyframes ring-breathe-silver { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 0 5px rgba(170, 179, 194, 0); }
-  50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 14px 4px rgba(170, 179, 194, .3); } }
+@keyframes ring-breathe-silver { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 0 5px rgba(52, 199, 123, 0); }
+  50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--silver), 0 0 14px 4px rgba(52, 199, 123, .3); } }
 @keyframes ring-breathe-bronze { 0%, 100% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--bronze), 0 0 0 5px rgba(201, 138, 85, 0); }
   50% { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--bronze), 0 0 14px 4px rgba(201, 138, 85, .3); } }
 
