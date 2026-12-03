@@ -5,6 +5,7 @@ import type { CapacityMember, CapacityPayload, CapacityTeam, Pace } from '@/lib/
 import { ago, initials } from '@/lib/format';
 import DateRangePicker, { isMonWeek } from './DateRangePicker';
 import { useSharedPeriod } from './SharedPeriod';
+import { useCan } from './AccessContext';
 
 const POLL_MS = 5 * 60_000;
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -333,10 +334,12 @@ function TeamCard({ team, data, forceOpen }: { team: CapacityTeam; data: Capacit
 
 function MemberRow({ m, team, data, cols }: { m: CapacityMember; team: CapacityTeam; data: CapacityPayload; cols: React.CSSProperties }) {
   const [open, setOpen] = useState(false);
+  // Only people with "Open rows" (admins by default) can open an editor's task list
+  const canOpen = useCan('row_details') && m.inClickUp;
   const fill = Math.min(100, pct(m.done, m.target));
   return (
     <div className={`cap-member ${m.inClickUp ? '' : 'untracked'} ${open ? 'open' : ''}`} role="rowgroup">
-      <button className="cap-row" role="row" style={cols} onClick={() => m.inClickUp && setOpen(o => !o)} aria-expanded={m.inClickUp ? open : undefined} disabled={!m.inClickUp}>
+      <button className="cap-row" role="row" style={cols} onClick={() => canOpen && setOpen(o => !o)} aria-expanded={canOpen ? open : undefined} disabled={!canOpen}>
         <span className="c-ed" role="cell">
           <span className={`avatar tier-${m.tier}`} style={{ width: 30, height: 30, fontSize: 11.5 }}>{initials(m.name)}</span>
           <span className="who">

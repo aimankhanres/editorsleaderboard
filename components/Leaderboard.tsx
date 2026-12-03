@@ -408,6 +408,8 @@ function Podium({ editors, moves, superWinnerSpend }: { editors: EditorRow[]; mo
 
 function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }: { editors: EditorRow[]; top: number; moves: boolean; threshold: string; superWinnerSpend: number; superT: string; team?: string }) {
   const [open, setOpen] = useState<string | null>(null);
+  // Only people with "Open rows" (admins by default) can open a row; everyone else sees rows closed
+  const canOpen = useCan('row_details');
   if (!editors.length) return null;
   return (
     <div className="table" role="table" aria-label="Ranking">
@@ -425,10 +427,10 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
         <span />
       </div>
       {editors.map((e, i) => {
-        const isOpen = open === e.key;
+        const isOpen = canOpen && open === e.key;
         return (
           <div key={e.key} className={`trow ${isOpen ? 'open' : ''} ${e.rank <= 3 ? `t${e.rank}` : ''}`} role="row">
-            <button className="row-main" onClick={() => setOpen(isOpen ? null : e.key)} aria-expanded={isOpen}>
+            <button className={`row-main ${canOpen ? '' : 'no-open'}`} onClick={() => canOpen && setOpen(isOpen ? null : e.key)} aria-expanded={canOpen ? isOpen : undefined} tabIndex={canOpen ? 0 : -1}>
               <span className="c-rank">{(moves ? e.rank : i + 1) <= 3 ? <span className={`coin c${moves ? e.rank : i + 1}`}>{moves ? e.rank : i + 1}</span> : <b>{moves ? e.rank : i + 1}</b>}{moves && <Move e={e} />}</span>
               <span className="c-editor">
                 <Avatar name={e.name} src={e.avatar} size={34} tier={e.tier} />
@@ -445,7 +447,7 @@ function Rows({ editors, top, moves, threshold, superWinnerSpend, superT, team }
                 <span className="bar"><span style={{ width: `${Math.max(2, top ? (e.spend / top) * 100 : 0)}%` }} /></span>
                 <span className="pct">{(e.share * 100).toFixed(1)}%</span>
               </span>
-              <span className="chev">{isOpen ? '▾' : '▸'}</span>
+              <span className="chev">{canOpen ? (isOpen ? '▾' : '▸') : ''}</span>
             </button>
             {isOpen && (
               <div className="detail-panel">

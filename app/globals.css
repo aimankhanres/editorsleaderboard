@@ -839,3 +839,6 @@ button.cap-row:disabled { cursor: default; color: inherit; }
 .dtable.compact .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .dtable .sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .dtable tr.drow { cursor: pointer; }
+/* Rows that can't be opened (no "Open rows" access): no pointer, no hover */
+.row-main.no-open, .dtable tr.drow.no-open, .cap-row:disabled { cursor: default; }
+.row-main.no-open:hover, .dtable tr.drow.no-open:hover td { background: transparent; }

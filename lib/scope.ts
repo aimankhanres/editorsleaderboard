@@ -10,7 +10,7 @@ import type { PipelinePayload } from './pipeline';
 import { TEAMS_OF } from './teams';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const full = (a: Access) => a.scope === 'all' && has(a, 'others_names') && has(a, 'needs_review') && has(a, 'company_totals');
+const full = (a: Access) => a.scope === 'all' && has(a, 'others_names') && has(a, 'needs_review') && has(a, 'company_totals') && has(a, 'row_details');
 
 /** Teams a team lead (or an editor, through their own team) is limited to */
 function scopeTeams(a: Access): Set<string> {
@@ -73,6 +73,8 @@ export function scopeStrategists(p: StrategistPayload, a: Access): StrategistPay
       winners: r.winners.map(w => ({ ...w, adName: 'Winning brief', briefId: '', taskUrl: null })),
     }));
   }
+  // Rows can't be opened: drop the lists only an open row shows (counts stay)
+  if (!has(a, 'row_details')) rows = rows.map(r => ({ ...r, editors: [], topBriefs: [], topAds: [], clickupAds: [] }));
   const totals = has(a, 'company_totals') && a.scope === 'all';
   if (totals) return { ...p, strategists: rows };
   const sum = (f: (r: StrategistRow) => number) => round2(rows.reduce((s, r) => s + f(r), 0));
@@ -98,6 +100,8 @@ export function scopeCapacity(p: CapacityPayload, a: Access): CapacityPayload {
   if (!has(a, 'others_names')) {
     teams = teams.map(t => ({ ...t, members: t.members.map((m, i) => (m.key === a.editorKey ? m : { ...m, name: `Editor ${i + 1}`, tasks: [] })) }));
   }
+  // Rows can't be opened: drop each editor's finished-task list (counts stay)
+  if (!has(a, 'row_details')) teams = teams.map(t => ({ ...t, members: t.members.map(m => ({ ...m, tasks: [] })) }));
   // Company cards from what they can see (each person once)
   const people = new Map<string, CapacityMember>();
   for (const t of teams) for (const m of t.members) if (m.inClickUp && !people.has(m.key)) people.set(m.key, m);

@@ -7,6 +7,7 @@ import PeriodBar, { type Period } from './PeriodBar';
 import { isWholeMonth } from './DateRangePicker';
 import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 import CountUp from './CountUp';
+import { useCan } from './AccessContext';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const CHANNEL_NOTE = { meta: 'Meta ad spend', google: 'Google video ad spend (Search and Shopping not included)', all: 'Meta + Google video ad spend (Search and Shopping not included)' } as const;
@@ -131,11 +132,14 @@ export default function Strategists() {
 
 function Row({ s, i, top, open, onToggle, csvHref, superWinnerSpend }: { s: StrategistRow; i: number; top: number; open: boolean; onToggle: () => void; csvHref: string; superWinnerSpend: number }) {
   const [allWins, setAllWins] = useState(false);
+  // Only people with "Open rows" (admins by default) can open a row
+  const canOpen = useCan('row_details');
+  if (!canOpen) open = false;
   const wins = allWins ? s.winners : s.winners.slice(0, 8);
   const topEd = s.editors[0]?.spend ?? 0;
   return (
     <>
-      <tr className={`drow ${open ? 'open' : ''} ${i < 3 ? `t${i + 1}` : ''}`} onClick={onToggle} aria-expanded={open}>
+      <tr className={`drow ${open ? 'open' : ''} ${canOpen ? '' : 'no-open'} ${i < 3 ? `t${i + 1}` : ''}`} onClick={canOpen ? onToggle : undefined} aria-expanded={canOpen ? open : undefined}>
         <td className={`rank-n r${i + 1}`}>{i < 3 ? <span className={`coin c${i + 1}`}>{i + 1}</span> : i + 1}</td>
         <td>
           <div className="who-cell">

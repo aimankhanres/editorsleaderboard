@@ -23,6 +23,7 @@ export const COMPONENTS = [
   { key: 'downloads', label: 'CSV downloads', hint: 'Download buttons for ads, tasks and editors' },
   { key: 'others_names', label: "Other people's names", hint: 'Off: everyone else shows as "Editor 4" / "Strategist 2"' },
   { key: 'company_totals', label: 'Company totals', hint: 'Total ad spend and the summary cards for everyone' },
+  { key: 'row_details', label: 'Open rows (details)', hint: 'Click a row to see its briefs, ads, winners and tasks. Off: rows stay closed (Aiman, Dec 2026: admins only by default)' },
 ] as const;
 export type ComponentKey = (typeof COMPONENTS)[number]['key'];
 
