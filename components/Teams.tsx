@@ -7,13 +7,17 @@ import { initials, money } from '@/lib/format';
 import PeriodBar, { type Period } from './PeriodBar';
 import { isWholeMonth } from './DateRangePicker';
 import { useSharedPeriod, wholeMonth } from './SharedPeriod';
+import { CHANNEL_NAME, ChannelSwitch, useSharedChannel } from './SharedChannel';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const TIER = { lead: 'Lead', senior: 'Senior', editor: 'Editor' } as const;
 
 /** Spend per team: every internal team and every agency team on its own card */
 export default function Teams() {
-  const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'all' });
+  const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'meta' });
+  // Meta by default, same channel as Editors and Strategists (components/SharedChannel)
+  const [channel, setChannel] = useSharedChannel();
+  useEffect(() => { setPeriod(p => (p.channel === channel ? p : { ...p, channel })); }, [channel]);
   // Same dates as the last screen (components/SharedPeriod)
   useSharedPeriod(period.range ?? wholeMonth(period.month), s => setPeriod(p => (isWholeMonth(s) ? { ...p, month: s.from.slice(0, 7), range: null } : { ...p, range: s })));
   const [data, setData] = useState<LeaderboardPayload | null>(null);
@@ -49,10 +53,11 @@ export default function Teams() {
         <div>
           <div className="crumb">Attribution</div>
           <h1>Teams</h1>
-          <p className="sub">Spend credited to each team: internal teams and agency teams side by side</p>
+          <p className="sub">Spend credited to each team ({CHANNEL_NAME[period.channel]}): internal teams and agency teams side by side</p>
         </div>
       </header>
       <PeriodBar value={period} months={data?.months ?? [period.month]} onChange={setPeriod} min={data?.dataFrom} max={data?.dataTo} />
+      <section className="cap-scope"><ChannelSwitch value={period.channel} onChange={setChannel} /></section>
       {error && <div className="banner">Couldn&apos;t refresh: {error}</div>}
       {!data && !error && <div className="empty">Loading…</div>}
       {data && (

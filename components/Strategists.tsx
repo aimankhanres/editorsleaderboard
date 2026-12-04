@@ -8,6 +8,7 @@ import { isWholeMonth } from './DateRangePicker';
 import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 import CountUp from './CountUp';
 import { useCan } from './AccessContext';
+import { ChannelSwitch, useSharedChannel } from './SharedChannel';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const CHANNEL_NOTE = { meta: 'Meta ad spend', google: 'Google video ad spend (Search and Shopping not included)', all: 'Meta + Google video ad spend (Search and Shopping not included)' } as const;
@@ -16,6 +17,9 @@ const CHANNEL_LABEL = { meta: 'Meta only', google: 'Google video only', all: 'Me
 export default function Strategists() {
   // Meta only by default (Farwa, Dec 1 2026): strategists are ranked on Meta spend; Google and All are a switch away
   const [period, setPeriod] = useState<Period>({ month: thisMonth(), range: null, channel: 'meta' });
+  // Same channel as Editors and Teams (components/SharedChannel)
+  const [channel, setChannel] = useSharedChannel();
+  useEffect(() => { setPeriod(p => (p.channel === channel ? p : { ...p, channel })); }, [channel]);
   // Same dates as the last screen (components/SharedPeriod)
   useSharedPeriod(period.range ?? wholeMonth(period.month), s => setPeriod(p => (isWholeMonth(s) ? { ...p, month: s.from.slice(0, 7), range: null } : { ...p, range: s })));
   const [data, setData] = useState<StrategistPayload | null>(null);
@@ -78,13 +82,7 @@ export default function Strategists() {
           {rows.length > 0 && !q && <Podium key={`${period.month}-${period.range?.from ?? ''}-${scope}`} rows={rows.slice(0, 3)} winnerSpend={data.winnerSpend} superWinnerSpend={data.superWinnerSpend} />}
 
           <section className="controls cap-controls">
-            <div className="seg" role="tablist" aria-label="Channel">
-              {(['meta', 'google', 'all'] as const).map(c => (
-                <button key={c} role="tab" aria-selected={period.channel === c} className={period.channel === c ? 'on' : ''} onClick={() => setPeriod(p => ({ ...p, channel: c }))}>
-                  {c === 'meta' ? 'Meta' : c === 'google' ? 'Google' : 'Meta + Google'}
-                </button>
-              ))}
-            </div>
+            <ChannelSwitch value={period.channel} onChange={setChannel} />
             <div className="seg" role="tablist" aria-label="Internal or agency">
               {(['all', 'internal', 'agency'] as const).map(k => (
                 <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CountUp from './CountUp';
 import { useSharedPeriod, wholeMonth } from './SharedPeriod';
 import { useCan } from './AccessContext';
+import { CHANNEL_NAME, ChannelSwitch, useSharedChannel } from './SharedChannel';
 import type { EditorRow, LeaderboardPayload, ReviewItem, ReviewKind, TeamBoard } from '@/lib/types';
 import type { MissingReason, MissingTask } from '@/lib/missing';
 import { ago, initials, money } from '@/lib/format';
@@ -68,8 +69,8 @@ export default function Leaderboard() {
   const [data, setData] = useState<LeaderboardPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setViewState] = useState<View | null>(null);
-  // Meta + Google together: the dashboard no longer splits by channel (the data pipeline still pulls both)
-  const channel: ChannelView = 'all';
+  // Meta / Google / Meta + Google switch, Meta by default, same choice on Editors, Teams and Strategists (Aiman, Dec 4 2026)
+  const [channel, setChannel] = useSharedChannel();
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   // Same dates as the last screen (components/SharedPeriod)
   useSharedPeriod(range ?? (month ? wholeMonth(month) : null), s => { if (isWholeMonth(s)) { setRange(null); setMonth(s.from.slice(0, 7)); } else setRange(s); });
@@ -171,7 +172,7 @@ export default function Leaderboard() {
           <div>
           <div className="crumb">Attribution</div>
           <h1>Editors</h1>
-          <p className="sub">Ad spend (Meta + Google video) on ads built from each editor&apos;s briefs</p>
+          <p className="sub">Ad spend ({CHANNEL_NAME[channel]}) on ads built from each editor&apos;s briefs</p>
           </div>
         </div>
         <div className="sync">
@@ -191,6 +192,7 @@ export default function Leaderboard() {
         {data?.range && <span className="muted">Rank changes (▲▼) show for whole months only</span>}
       </div>
       <div className="scope-bar">
+        <ChannelSwitch value={channel} onChange={setChannel} />
         <div className="seg" role="tablist" aria-label="Internal or agency">
           {SCOPES.map(x => (
             <button key={x.id} role="tab" aria-selected={current !== 'review' && scope === x.id} className={current !== 'review' && scope === x.id ? 'on' : ''}
@@ -315,7 +317,7 @@ function ReviewView({ data, label, unassigned }: { data: LeaderboardPayload; lab
   return (
     <>
       <section className="stats">
-        <Stat label="Total spend (Meta + Google)" value={money(data.total)} />
+        <Stat label={`Total spend (${CHANNEL_NAME[(data.channel as ChannelView) ?? 'meta']})`} value={money(data.total)} />
         <Stat label="Credited to editors" value={money(data.attributed)} sub={data.total ? `${Math.round((data.attributed / data.total) * 100)}% (all editors, any team)` : undefined} />
         <Stat label="Not credited" value={money(unattributed)} warn={unattributed > 0} sub={`${data.review.length} items`} />
         <Stat label="Shared briefs" value={data.splitMode === 'joint' ? 'Joint' : 'Split'} sub={data.splitMode === 'joint' ? 'credited to the pair' : 'split evenly between editors'} />
