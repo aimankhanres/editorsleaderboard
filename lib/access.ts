@@ -44,7 +44,8 @@ export const ROLE_DEFAULTS: Record<Role, Defaults> = {
   admin: { screens: SCREENS.map(s => s.key), components: COMPONENTS.map(c => c.key), scope: 'all' },
   manager: { screens: ['editors', 'strategists', 'teams', 'capacity', 'briefs'], components: ['needs_review', 'downloads', 'others_names', 'company_totals'], scope: 'all' },
   team_lead: { screens: ['editors', 'capacity', 'briefs'], components: ['others_names'], scope: 'team' },
-  strategist: { screens: ['strategists'], components: ['downloads'], scope: 'own' },
+  // Strategists see every strategist's real name (Aiman, Dec 7 2026); which rows they see still follows their scope
+  strategist: { screens: ['strategists'], components: ['downloads', 'others_names'], scope: 'own' },
   editor: { screens: ['editors', 'capacity'], components: [], scope: 'own' },
 };
 
