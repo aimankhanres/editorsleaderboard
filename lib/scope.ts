@@ -8,6 +8,7 @@ import type { StrategistPayload, StrategistRow } from './strategists';
 import type { CapacityMember, CapacityPayload } from './capacity';
 import type { PipelinePayload } from './pipeline';
 import { TEAMS_OF } from './teams';
+import { PEOPLE } from './pods';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const full = (a: Access) => a.scope === 'all' && has(a, 'others_names') && has(a, 'needs_review') && has(a, 'company_totals') && has(a, 'row_details');
@@ -67,6 +68,14 @@ export function scopeStrategists(p: StrategistPayload, a: Access): StrategistPay
   if (full(a)) return p;
   let rows: StrategistRow[] = p.strategists;
   if (a.scope !== 'all') rows = rows.filter(r => ownsStrategistRow(r.key, a.strategistKey));
+  // Strategists see only their side (Aiman, Dec 7 2026): internal (Internal + vibe TV pods) or agency strategists,
+  // plus their own row. The side comes from their pod person, else their own row; unknown = own row only.
+  if (a.role === 'strategist') {
+    const side = (g: string | undefined) => (g === 'Agency' ? 'agency' : g === 'Internal' || g === 'vibe TV' ? 'internal' : null);
+    const mine = side(Object.values(PEOPLE).find(x => x.key === a.strategistKey)?.group)
+      ?? side(p.strategists.find(r => ownsStrategistRow(r.key, a.strategistKey))?.group);
+    rows = rows.filter(r => ownsStrategistRow(r.key, a.strategistKey) || (mine != null && side(r.group) === mine));
+  }
   if (!has(a, 'others_names')) {
     rows = rows.map((r, i) => (ownsStrategistRow(r.key, a.strategistKey) ? r : {
       ...r, name: `Strategist ${i + 1}`, pods: [], editors: [], topBriefs: [], topAds: [], clickupAds: [],

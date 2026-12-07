@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { COMPONENTS, ROLES, ROLE_DEFAULTS, SCREENS, effectiveAccess, type AppUser, type Overrides, type Role, type Scope } from '@/lib/access';
+import { ADMIN_ONLY, COMPONENTS, ROLES, ROLE_DEFAULTS, SCREENS, effectiveAccess, type AppUser, type Overrides, type Role, type Scope } from '@/lib/access';
 import { useAccess } from './AccessContext';
 
 type Opt = { teams: { id: string; name: string; group: string }[]; strategists: { key: string; name: string; group: string }[]; editors: { key: string; name: string; team: string }[] };
@@ -195,7 +195,7 @@ function UserEditor({ u, opt, self, onSave, onRemove }: { u: Row; opt: Opt; self
       {d.role !== 'admin' && (
         <div className="ua-grid">
           <div><div className="ua-h">Screens</div>
-            {SCREENS.filter(s => s.key !== 'users').map(s => <Toggle key={s.key} on={eff.screens.includes(s.key)} changed={d.overrides.screens?.[s.key] != null} label={s.label} onClick={() => toggleScreen(s.key)} />)}
+            {SCREENS.filter(s => !ADMIN_ONLY.includes(s.key)).map(s => <Toggle key={s.key} on={eff.screens.includes(s.key)} changed={d.overrides.screens?.[s.key] != null} label={s.label} onClick={() => toggleScreen(s.key)} />)}
           </div>
           <div><div className="ua-h">On the screens they see</div>
             {COMPONENTS.map(c => <Toggle key={c.key} on={eff.components.includes(c.key)} changed={d.overrides.components?.[c.key] != null} label={c.label} hint={c.hint} onClick={() => toggleComp(c.key)} />)}

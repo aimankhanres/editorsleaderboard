@@ -32,21 +32,24 @@ export type Scope = 'all' | 'team' | 'own';
 
 export const ROLES = [
   { key: 'admin', label: 'Admin', hint: 'Everything, including Bonus, KPI rules and Users and access' },
-  { key: 'manager', label: 'Manager', hint: 'All dashboards; not Bonus, settings or users' },
-  { key: 'team_lead', label: 'Team lead', hint: 'Editors, Capacity and Briefs for their own team(s)' },
-  { key: 'strategist', label: 'Strategist', hint: 'Strategists screen: every strategist, with names' },
-  { key: 'editor', label: 'Editor', hint: 'Only their own row on Editors and Capacity' },
+  { key: 'manager', label: 'Manager', hint: 'Strategists, Capacity and Briefs for everyone' },
+  { key: 'team_lead', label: 'Team lead', hint: 'Capacity and Briefs for their own team(s)' },
+  { key: 'strategist', label: 'Strategist', hint: 'Strategists screen only: internal strategists see internal strategists, agency strategists see agency strategists, with names' },
+  { key: 'editor', label: 'Editor', hint: 'Capacity, only their own row' },
 ] as const;
 export type Role = (typeof ROLES)[number]['key'];
+
+/** Screens only admins ever see, whatever a person's overrides say (Aiman, Dec 7 2026) */
+export const ADMIN_ONLY: ScreenKey[] = ['editors', 'teams', 'users', 'bonus', 'settings'];
 
 type Defaults = { screens: ScreenKey[]; components: ComponentKey[]; scope: Scope };
 export const ROLE_DEFAULTS: Record<Role, Defaults> = {
   admin: { screens: SCREENS.map(s => s.key), components: COMPONENTS.map(c => c.key), scope: 'all' },
-  manager: { screens: ['editors', 'strategists', 'teams', 'capacity', 'briefs'], components: ['needs_review', 'downloads', 'others_names', 'company_totals'], scope: 'all' },
-  team_lead: { screens: ['editors', 'capacity', 'briefs'], components: ['others_names'], scope: 'team' },
-  // Strategists see every strategist's row with real names (Aiman, Dec 7 2026); company totals stay hidden
+  manager: { screens: ['strategists', 'capacity', 'briefs'], components: ['needs_review', 'downloads', 'others_names', 'company_totals'], scope: 'all' },
+  team_lead: { screens: ['capacity', 'briefs'], components: ['others_names'], scope: 'team' },
+  // Strategists see every strategist on their side (internal or agency) with real names (Aiman, Dec 7 2026; lib/scope.ts)
   strategist: { screens: ['strategists'], components: ['downloads', 'others_names'], scope: 'all' },
-  editor: { screens: ['editors', 'capacity'], components: [], scope: 'own' },
+  editor: { screens: ['capacity'], components: [], scope: 'own' },
 };
 
 /** Per-person changes on top of the role: true/false per screen or component, and an optional scope */
@@ -78,8 +81,8 @@ export function effectiveAccess(u: Pick<AppUser, 'email' | 'name' | 'role' | 'te
   const o = u.overrides ?? {};
   const screens = SCREENS.map(s => s.key).filter(k => o.screens?.[k] ?? d.screens.includes(k));
   const components = COMPONENTS.map(c => c.key).filter(k => o.components?.[k] ?? d.components.includes(k));
-  // Users and access is for admins only, whatever the overrides say
-  const safeScreens = u.role === 'admin' ? screens : screens.filter(k => k !== 'users');
+  // Editors, Teams, Users and access, Bonus and KPI rules are for admins only, whatever the overrides say
+  const safeScreens = u.role === 'admin' ? screens : screens.filter(k => !ADMIN_ONLY.includes(k));
   return {
     enabled: true, email: u.email, name: u.name, role: u.role,
     screens: safeScreens, components, scope: u.role === 'admin' ? 'all' : (o.scope ?? d.scope),
