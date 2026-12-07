@@ -34,7 +34,7 @@ export const ROLES = [
   { key: 'admin', label: 'Admin', hint: 'Everything, including Bonus, KPI rules and Users and access' },
   { key: 'manager', label: 'Manager', hint: 'All dashboards; not Bonus, settings or users' },
   { key: 'team_lead', label: 'Team lead', hint: 'Editors, Capacity and Briefs for their own team(s)' },
-  { key: 'strategist', label: 'Strategist', hint: 'Strategists screen, only their own numbers' },
+  { key: 'strategist', label: 'Strategist', hint: 'Strategists screen: every strategist, with names' },
   { key: 'editor', label: 'Editor', hint: 'Only their own row on Editors and Capacity' },
 ] as const;
 export type Role = (typeof ROLES)[number]['key'];
@@ -44,8 +44,8 @@ export const ROLE_DEFAULTS: Record<Role, Defaults> = {
   admin: { screens: SCREENS.map(s => s.key), components: COMPONENTS.map(c => c.key), scope: 'all' },
   manager: { screens: ['editors', 'strategists', 'teams', 'capacity', 'briefs'], components: ['needs_review', 'downloads', 'others_names', 'company_totals'], scope: 'all' },
   team_lead: { screens: ['editors', 'capacity', 'briefs'], components: ['others_names'], scope: 'team' },
-  // Strategists see every strategist's real name (Aiman, Dec 7 2026); which rows they see still follows their scope
-  strategist: { screens: ['strategists'], components: ['downloads', 'others_names'], scope: 'own' },
+  // Strategists see every strategist's row with real names (Aiman, Dec 7 2026); company totals stay hidden
+  strategist: { screens: ['strategists'], components: ['downloads', 'others_names'], scope: 'all' },
   editor: { screens: ['editors', 'capacity'], components: [], scope: 'own' },
 };
 
